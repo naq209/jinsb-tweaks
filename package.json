@@ -1,0 +1,18 @@
+{
+  "id": "vn.kingtuat.notchcall",
+  "name": "NotchCall",
+  "version": "0.1",
+  "author": "King Tuất",
+  "section": "Status Bar",
+  "only": "bar",
+  "description": "Tai thỏ nở ra khi có người gọi: tên người gọi, nút nghe và từ chối. Kiểu Dynamic Island nhưng giữ hình tai thỏ. Làm cho iPhone 13.",
+  "prefs": [
+    { "key": "preview", "title": "Gạt để xem thử (8 giây)", "kind": "switch", "default": false },
+    { "key": "height", "title": "Chiều cao khi nở", "kind": "slider", "default": 148, "min": 120, "max": 200, "step": 2 },
+    { "key": "margin", "title": "Cách mép màn hình", "kind": "slider", "default": 8, "min": 0, "max": 40, "step": 1 },
+    { "key": "bounce", "title": "Độ nảy (%)", "kind": "slider", "default": 45, "min": 0, "max": 100, "step": 5 },
+    { "key": "notchWidth", "title": "Tai thỏ: rộng", "kind": "slider", "default": 162, "min": 140, "max": 220, "step": 1 },
+    { "key": "notchHeight", "title": "Tai thỏ: cao", "kind": "slider", "default": 33, "min": 26, "max": 40, "step": 1 },
+    { "kind": "note", "title": "Cần để Cài đặt > Ứng dụng > Điện thoại > Cuộc gọi đến > Biểu ngữ. Vuốt tai thỏ lên để thu lại và dùng biểu ngữ gốc. Khi máy khoá hoặc xoay ngang, iOS tự hiện màn hình gọi như thường." }
+  ]
+}

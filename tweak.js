@@ -1,0 +1,303 @@
+// NotchCall for jinsb, iOS 27: the notch grows when somebody calls, and has the buttons to answer and to decline.
+//
+// iOS's own call banner is left alone. The grown notch lies over it, so if anything here fails, or the notch is swiped up,
+// the banner is still there and the call can be answered as always. While the phone is locked, lies on its side, or is in
+// another call, iOS shows what it always shows.
+//
+// GPL-3.0. How the window is made and how touches reach a script follow Edge Launcher by Jond_ie
+// (https://github.com/Jond-ie/jinsb-repo, GPL-3.0).
+const VERSION = "0.1";
+const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "notchcall.";   // takes our gestures; the object is never set up
+const SPRING = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
+const EAR_L = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAQAAAD/5HvMAAACq0lEQVR42s2ZS2sTURiGn3NJhbTaUKpI8VKkKogoUhCpLlRahYKIgmvBH9C9K3+AP0OwoAtduBA3RRSki4qCF1TwglZQ3BRKhWRmjos5jWmapLnNnO8NgTAE8vC+7/m+SaIA0Iyi2UmJPYxzgIPsY4xtrCtCoVHkoGYfMsgYRzjOJMcY99cSEjQ6HyBV83QkNe8Y4DBnuMAUuwCIIUu3VNPr6cMR+ysjTHGJi+z3IWbuVXNkjcVUo7zKPVZwOGJiXN8fHYCZKtZebvLOQ0WhgOqxBrjGswyc6jJG61/N8ASHI+obVA/dMv5IzPICh6MSFiiV8WftBl98fIGBUigFlLhNhKNCEhoI8J06yWLPPvVxXlmgwC3KPfWpr0oHwine9hBd3+e6BYa5gyPpKroMlPo0R4zrYo5ntP8MMM2vLtqUmQrAId7gKMsASkfBKAsdupSpDFDkQUdIGStdLPMdIJE9kvZIZRlA6T0nPGzTpVyk0RR52hYSeSHBCO/bGJW5yQAT/N5yoeQoC5wjIWq5dnNVAZjbokk5ywJ3WyLl/rXTMMSHFneVucsAk1SaNcnkDuSwLKM5Txzq14FGsVleNplJQWSAE0SNYjNBgByWn+zgNImc2DRD/Ggwt4PJANcb9CioR4qlTUiE9Whm04gkNNJCnUfBgc7WeRRYGlgkqfEosCxwZUNoweeRosCn/7EZwnsUMci0nFWrgd2s4vxeEyAD3K/eRQqQRXG5WmwRixaKLKehSSiSw7LGo5p/ngS0SDHrjz5SQhvmD45Extl3GFZ4DsRChhEKxWMESQNHSTb82xu8RQW+yjj26y2q8BopC817tCQJyAGvpNV6gjKiIivyWVJkir9806JCc3yUBARIiizVd4OkWjtK0oC2G2GRGWkdcsJ4kGaQQP0DyG52og6Dt3wAAAAASUVORK5CYII=";
+const EAR_R = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAQAAAD/5HvMAAACyUlEQVR42u2aT2sTQRjGf7ubeIiFinjw4q148iKCeFSwl15EwbPgB+jdUz+AfgVPgoIeFPSgvRSxVHqIWNFKLcRUa8FaioWqmJ2d10Mmf5qmJruZ3RnBGXJYsoRfnud535nNJEAoYggaodS+/s0Gn1ilRp11vvMNzRYagtyBNJqQ0FzVeUOVJZbZ4Ee/2/MEEjQQAbDJArPMs0Kj646QAJCuV25AGm0MWuMZj1lg27wTESBmHvA9bM+EBEHY4T5XONwGKRlFBgprcyoDs8wNTrRRomFA7AO1lHnBVQ5lQbEJlKAQhFkmzeeW0qPYA4oRhJdMmcqNssLYAGra9JHrppCj0btF9qmJERQ3OWKUsdK+RtNmkbMmM9b6afbcNJihPEqAbQE1rXrHOVPcllec9FZphDuM29YmG5BCSJjOQ5ssQDHCVy6aRRLXQA2Et5wEynnu5dKoM8cxmyU+ClCM8JBKXslJCxQj3DOLA+6BGgYnzB+HIdV51N4BOweKEZ5TKUadwUAK4T1Hi8jOMEAJmk0m8q+s4YA0Cs2FvPvO8EAxwnS+XTkNUIxwt2h1DgZKEFYYy28JTQekUcScKTbMfwOKEWZc2NUfSCG8ouTCrn5AGoXitBu7+gEphFuu7NoPlKBZZ6yohXQwkEK45s6uXiCFUCVwqQ/72uGkW33o0WfONQ49+pz3B0ihWSxyIzYYSLjssv/sBUoQVikTuKyv7qcsDdwmJiro7GOAQhphl+M+JIj2duOB+/rqACmESwTuA905yfpCBVwHuhXqBOEJPym5D3RToQRhytavzFg42RK2GPfDMAhJgHl2fOhAncb41H2H3nsYecqPltgKdZ2yLwlq6rLkxxrWAar6o08T6HXrzNyP0WDCp0hDzZdVrGXZGr8K+AdICqAPiE+GhdTwaoR89hFIfALa9kuhiIhdvywT8C1F/8c/Nf4AvwqrJ1RC3H4AAAAASUVORK5CYII=";
+const LEVEL = 2500, LONGEST = 90, PREVIEW = 8;                // window level; seconds
+const make = name => cls(name).alloc();
+const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
+const ask = (obj, sel) => has(obj, sel) ? obj.call(sel) : null;
+const color = name => cls("UIColor").call(name);
+const rgb = (r, g, b) => cls("UIColor").call("colorWithRed:green:blue:alpha:", r / 255, g / 255, b / 255, 1);
+const num = (key, other) => { const v = Number(pref(key)); return pref(key) !== null && Number.isFinite(v) ? v : other; };
+const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+
+let on = true, ui = null, W = 0;
+let showing = null;                                           // { call, preview, since }
+let ignored = false;                                          // swiped away or answered: not again for this call
+let turn = 0, failed = "", springs = true, job = null, ran = false, block = null, looked = false;
+
+// ---- animation ----
+// A script can make a block only where it lives in SpringBoard. Elsewhere the notch grows without the bounce.
+function animate(seconds, damping, change) {
+  if (springs && typeof callback === "function") {
+    job = change; ran = false;
+    try {
+      if (!block) block = callback(() => { ran = true; if (job) job(); });
+      cls("UIView").call(SPRING, seconds, 0, damping, 0, 6, block, null);        // 6: touches are allowed, and it goes on from where it is
+    } catch (e) { log("NotchCall: no spring:", String(e)); }
+    job = null;
+    if (ran) return;
+    springs = false;
+  }
+  const view = cls("UIView");
+  view.call("beginAnimations:context:", null, null);
+  try {
+    view.call("setAnimationDuration:", seconds * 0.7);
+    view.call("setAnimationCurve:", 2);
+    view.call("setAnimationBeginsFromCurrentState:", true);
+    change();
+  } finally { view.call("commitAnimations"); }
+}
+
+// ---- the shape: a black view with round corners below, and two small pictures for the inward curves beside it ----
+const opened = () => { const m = clamp(num("margin", 8), 0, 40); return { w: W - 2 * m, h: num("height", 148), r: 42, ear: Math.min(m, 22) }; };
+const closed = () => ({ w: num("notchWidth", 162), h: num("notchHeight", 33), r: 20, ear: 6 });
+function shape(s) {
+  const x = (W - s.w) / 2;
+  ui.panel.setFrame_([x, 0, s.w, s.h]);
+  ui.panel.layer().setCornerRadius_(Math.min(s.r, s.h / 2));
+  ui.left.setFrame_([x - s.ear, 0, s.ear, s.ear]);
+  ui.right.setFrame_([x + s.w, 0, s.ear, s.ear]);
+  const c = ui.size;
+  ui.content.call("setCenter:", [s.w / 2, c[1] / 2]);         // stays in the middle while the notch grows around it
+}
+function picture(base64) {
+  const data = make("NSData").call("initWithBase64EncodedString:options:", base64, 0);
+  return cls("UIImage").call("imageWithData:scale:", data, 3);
+}
+function symbol(name, points) {
+  const how = cls("UIImageSymbolConfiguration").call("configurationWithPointSize:weight:scale:", points, 6, 2);      // semibold
+  const view = make("UIImageView").initWithImage_(cls("UIImage").call("systemImageNamed:withConfiguration:", name, how));
+  view.setTintColor_(color("whiteColor"));
+  view.setContentMode_(4);                                    // center
+  return view;
+}
+function label(points, weight, tint) {
+  const l = make("UILabel").initWithFrame_([0, 0, 10, 10]);
+  l.setFont_(cls("UIFont").call("systemFontOfSize:weight:", points, weight));
+  l.setTextColor_(tint);
+  l.setAdjustsFontSizeToFitWidth_(true);
+  l.setMinimumScaleFactor_(0.7);
+  return l;
+}
+function gesture(kind, name, view) {
+  const g = make(kind).call("initWithTarget:action:", ui.target, ACTION);
+  g.setName_(NAME + name);
+  view.addGestureRecognizer_(g);
+  return g;
+}
+const BUTTON = 48, FACE = 46, EDGE = 18, GAP = 10;
+function button(name, back, icon, title) {
+  const b = make("UIView").initWithFrame_([0, 0, BUTTON, BUTTON]);
+  b.setBackgroundColor_(back);
+  b.layer().setCornerRadius_(BUTTON / 2);
+  const i = symbol(icon, 22);
+  i.setFrame_([0, 0, BUTTON, BUTTON]);
+  b.addSubview_(i);
+  b.setIsAccessibilityElement_(true);
+  b.setAccessibilityLabel_(title);
+  b.setAccessibilityTraits_(1);                               // button
+  ui.content.addSubview_(b);
+  gesture("UITapGestureRecognizer", name, b);
+  return b;
+}
+function build() {
+  const scene = cls("UIApplication").sharedApplication().windowSceneManager().embeddedDisplayWindowScene();
+  if (!scene) throw new Error("no window scene");
+  const size = scene.screen().bounds(), H = Math.max(size[2], size[3]);
+  W = Math.min(size[2], size[3]);
+  const window = make("SBFTouchPassThroughWindow").call("initWithWindowScene:role:debugName:", scene, null, "NotchCall");
+  window.setHidden_(true);
+  window.setFrame_([0, 0, W, H]);
+  window.setWindowLevel_(LEVEL);
+  window.setBackgroundColor_(color("clearColor"));
+  whenGone(window, "setHidden:", 1);
+  const made = { window, target: make(TARGET), size: [0, 0] };
+  ui = made;
+  try {
+    ui.panel = make("UIView").initWithFrame_([0, 0, 10, 10]);
+    ui.panel.setBackgroundColor_(color("blackColor"));
+    ui.panel.setClipsToBounds_(true);
+    const layer = ui.panel.layer();
+    layer.setMaskedCorners_(12);                              // the two below
+    layer.setCornerCurve_("continuous");
+    ui.left = make("UIImageView").initWithImage_(picture(EAR_L));
+    ui.right = make("UIImageView").initWithImage_(picture(EAR_R));
+    [ui.left, ui.right, ui.panel].forEach(v => window.addSubview_(v));
+
+    ui.content = make("UIView").initWithFrame_([0, 0, 10, 10]);
+    ui.panel.addSubview_(ui.content);
+    ui.face = make("UIView").initWithFrame_([0, 0, FACE, FACE]);
+    ui.face.setBackgroundColor_(rgb(99, 99, 102));
+    ui.face.layer().setCornerRadius_(FACE / 2);
+    ui.letters = label(18, 0.3, color("whiteColor"));
+    ui.letters.setFrame_([0, 0, FACE, FACE]);
+    ui.letters.setTextAlignment_(1);
+    ui.person = symbol("person.fill", 22);
+    ui.person.setFrame_([0, 0, FACE, FACE]);
+    ui.face.addSubview_(ui.letters);
+    ui.face.addSubview_(ui.person);
+    ui.kind = label(14, 0, rgb(174, 174, 178));
+    ui.name = label(20, 0.3, color("whiteColor"));
+    [ui.face, ui.kind, ui.name].forEach(v => ui.content.addSubview_(v));
+    ui.decline = button("decline", rgb(255, 69, 58), "phone.down.fill", "Từ chối");
+    ui.answer = button("answer", rgb(48, 209, 88), "phone.fill", "Trả lời");
+    gesture("UISwipeGestureRecognizer", "up", ui.panel).setDirection_(4);
+  } catch (e) { ui = null; throw e; }
+  log("NotchCall", VERSION, "ready on", device.model, "iOS", device.system, "screen", W, "x", H);
+}
+function arrange() {                                          // what is in the grown notch; everything lies below the real one
+  const o = opened(), top = num("notchHeight", 33), middle = top + (o.h - top) / 2 - 2;
+  const right = o.w - EDGE - BUTTON, left = right - 12 - BUTTON, text = EDGE + FACE + GAP;
+  ui.size = [o.w, o.h];
+  ui.content.call("setBounds:", [0, 0, o.w, o.h]);
+  ui.face.setFrame_([EDGE, middle - FACE / 2, FACE, FACE]);
+  ui.kind.setFrame_([text, middle - 24, left - GAP - text, 18]);
+  ui.name.setFrame_([text, middle - 5, left - GAP - text, 27]);
+  ui.decline.setFrame_([left, middle - BUTTON / 2, BUTTON, BUTTON]);
+  ui.answer.setFrame_([right, middle - BUTTON / 2, BUTTON, BUTTON]);
+}
+
+// ---- who calls ----
+function initials(name) {
+  const words = name.normalize("NFC").trim().split(/\s+/).filter(w => /^\p{L}/u.test(w));
+  if (!words.length) return "";
+  const first = words[0].charAt(0), last = words.length > 1 ? words[words.length - 1].charAt(0) : "";
+  return (first + last).toUpperCase();
+}
+function caller(call) {
+  const name = ask(call, "displayName"), provider = ask(call, "provider"), from = ask(provider, "localizedName"), phone = ask(provider, "isTelephonyProvider");
+  const video = !!ask(call, "isVideo");
+  let kind = video ? "Cuộc gọi video" : "Cuộc gọi đến";
+  if (phone !== null && !phone && typeof from === "string" && from) kind += " · " + from;
+  return { name: typeof name === "string" && name.trim() ? name.trim() : "Không rõ số", kind };
+}
+function write(who) {
+  const key = who.name + "\n" + who.kind;
+  if (ui.written === key) return;
+  ui.written = key;
+  const short = initials(who.name);
+  ui.name.setText_(who.name);
+  ui.kind.setText_(who.kind);
+  ui.letters.setText_(short);
+  ui.person.setHidden_(!!short);
+}
+
+// ---- grow and shrink ----
+function grow(next, who) {
+  if (!ui) build();
+  showing = next;
+  const id = ++turn;
+  arrange();
+  write(who);
+  ui.window.setHidden_(false);
+  shape(closed());
+  ui.content.setAlpha_(0);
+  ui.content.setTransform_([0.8, 0, 0, 0.8, 0, -14]);
+  // One turn of the run loop later: first the small shape has to be there.
+  after(0.03, () => {
+    if (id !== turn) return;
+    animate(0.6, 1 - 0.55 * clamp(num("bounce", 45), 0, 100) / 100, () => {
+      shape(opened());
+      ui.content.setAlpha_(1);
+      ui.content.setTransform_([1, 0, 0, 1, 0, 0]);
+    });
+  });
+}
+function shrink() {
+  if (!showing) return;
+  showing = null;
+  const id = ++turn;
+  animate(0.4, 0.95, () => {
+    shape(closed());
+    ui.content.setAlpha_(0);
+    ui.content.setTransform_([0.8, 0, 0, 0.8, 0, -14]);
+  });
+  after(0.45, () => { if (id === turn) ui.window.setHidden_(true); });
+}
+function gone() { showing = null; turn++; if (ui) ui.window.setHidden_(true); }
+
+// ---- the phone ----
+let calls = null, ways = [];                                  // what is asked twice a second is looked up once
+function center() {
+  if (!calls) {
+    const c = cls("TUCallCenter");
+    calls = has(c, "sharedInstance") ? c.sharedInstance() : null;
+    ways = ["incomingCall", "incomingVideoCall"].filter(sel => has(calls, sel));
+  }
+  return calls;
+}
+function ringing() {
+  const c = center();
+  for (const sel of ways) { const call = c.call(sel); if (call) return call; }
+  return null;
+}
+function notNow() {                                           // iOS shows the call on the whole screen, or asks what to do with the other one
+  const lock = cls("SBLockScreenManager").sharedInstance();
+  if (ask(lock, "isUILocked")) return true;
+  const cover = cls("SBCoverSheetPresentationManager");
+  if (has(cover, "sharedInstance") && ask(cover.sharedInstance(), "isVisible")) return true;
+  if (cls("UIApplication").sharedApplication().activeInterfaceOrientation() !== 1) return true;
+  return Number(ask(center(), "currentCallCount") || 0) > 1;
+}
+function look() {
+  if (!on || (showing && showing.preview)) return;
+  const call = ringing();
+  if (!call) { ignored = false; if (showing) shrink(); return; }
+  if (ignored) return;
+  if (notNow()) { if (showing) gone(); return; }
+  if (!showing) { grow({ call, preview: false, since: Date.now() }, caller(call)); if (!looked) { looked = true; after(1, report); } return; }
+  if (Date.now() - showing.since > LONGEST * 1000) { ignored = true; return shrink(); }
+  showing.call = call;
+  write(caller(call));                                        // the name can come later than the call
+}
+// For the log: which windows lie at the top during a call. Nothing about who calls.
+function report() {
+  if (!showing || showing.preview) return;
+  const list = views("UIWindow").filter(w => !w.isHidden()).map(w => String(w.call("class")) + " " + w.windowLevel());
+  log("NotchCall: windows during a call:", list.join(" | "));
+}
+function press(name) {
+  const now = showing;
+  if (!now) return;
+  ignored = !now.preview;
+  shrink();                                                   // whatever comes now, iOS's banner is free again
+  if (now.preview || name === "up") return;
+  const call = ringing(), c = center(), sel = name === "answer" ? "answerCall:" : "disconnectCall:";
+  if (!call) return;
+  if (!has(c, sel)) { log("NotchCall: no", sel); return; }
+  c.call(sel, call);
+  log("NotchCall:", name);
+}
+function preview() {
+  if (!on || (showing && !showing.preview)) return;
+  grow({ call: null, preview: true, since: Date.now() }, { name: "Nguyễn Văn A", kind: "Xem thử" });
+  const id = turn;
+  after(PREVIEW, () => { if (id === turn) shrink(); });
+}
+
+// ---- what iOS and jinsb tell ----
+const guarded = (what, fn) => {                               // an error is written down once, and nothing of ours stays on the screen
+  try { fn(); } catch (e) {
+    const text = what + ": " + e;
+    if (failed !== text) { failed = text; log("NotchCall:", text); }
+    try { gone(); } catch (e2) { }
+  }
+};
+hook(TARGET, ACTION, (self, orig, recognizer) => {
+  let name = "";
+  try { name = recognizer ? String(recognizer.name()) : ""; } catch (e) { }
+  if (!name.startsWith(NAME)) return orig();
+  guarded("touch", () => { if (recognizer.call("state") === 3) press(name.slice(NAME.length)); });
+});
+let wanted = pref("preview");
+onPrefs(() => guarded("settings", () => {
+  const now = pref("preview"), flipped = now !== wanted;
+  wanted = now;
+  if (flipped || (showing && showing.preview)) preview();     // a slider that is moved during the preview shows at once
+}));
+onSwitch(value => { on = !!value; if (!on) guarded("switch", gone); });
+after(1.5, () => guarded("start", () => {
+  build();
+  if (!has(center(), "incomingCall")) log("NotchCall: this iOS has no incomingCall, calls are not seen");
+  every(0.5, () => guarded("look", look));
+}));
