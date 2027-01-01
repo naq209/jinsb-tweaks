@@ -10,14 +10,14 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-08-thử-nghiệm) | 0.8 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
+| [MilkyWay Fix](#milkyway-fix-09-thử-nghiệm) | 0.9 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 | [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
 Tất cả **chưa được thử kỹ trên máy thật**, chủ yếu mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.8 (thử nghiệm)
+## MilkyWay Fix 0.9 (thử nghiệm)
 
 Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
@@ -66,6 +66,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 
 ### Thay đổi
 
+- **0.9**: mở đoạn chat không còn bị đen khi iOS đã tắt ứng dụng chat dưới nền; ứng dụng được khởi động trước, trong lúc chờ hiện biểu tượng của nó.
 - **0.8**: ô nhập tin nhắn không còn bị bàn phím che một phần; tweak tự dò mép trên bàn phím, kể cả khi đổi sang bàn phím cao hơn hoặc thấp hơn.
 - **0.7**: thu đoạn chat khi đang gõ thì bàn phím được trả lại, không còn tự nhảy lên và gõ nhầm vào ứng dụng chat. Ứng dụng chat ngủ khi bong bóng thu lại, nên mở lại chậm hơn khoảng nửa giây. Cửa sổ thu nhỏ trong lúc đang gõ cũng vậy.
 - **0.6**: đang mở đoạn chat từ bong bóng mà vuốt thanh home thì chỉ thu đoạn chat, không thoát ứng dụng bên dưới.

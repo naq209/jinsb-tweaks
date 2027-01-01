@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.8";
+const VERSION = "0.9";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -422,7 +422,7 @@ const drawn = r => { const state = r.scene ? ask(r.scene, "contentState") : null
 function unveil(r, waited) {
   const v = r.veil;
   if ((!v && !r.talk) || known.get(r.id) !== r) return;
-  if (waited < 6 && !drawn(r)) return void after(0.06, () => guarded("veil", () => unveil(r, waited + 0.06)));
+  if (waited < 6 && (!drawn(r) || (r.cold && waited < 0.42))) return void after(0.06, () => guarded("veil", () => unveil(r, waited + 0.06)));
   const wait = deliver(r) ? 0.5 : 0;                          // so that one sees the chat, and not how the app gets there
   if (!v) return;
   r.veil = null;
@@ -458,7 +458,7 @@ function expect(id) {
   show(r, firstPlace(r), rect);
   patience(r);
 }
-const patience = r => after(8, () => guarded("menu", () => { if (known.get(r.id) === r && !r.view && r.born) close(r); }));       // MilkyWay has given up
+const patience = r => { const { born } = r; after(8, () => guarded("menu", () => { if (known.get(r.id) === r && !r.view && born && r.born === born) close(r); })); };       // MilkyWay has given up
 function appear(view, seen) {                                 // a new window of MilkyWay; seen: it was there before this script
   const f = view.frame(), parts = inspect(view), place = view.superview();
   let r = parts && known.get(parts.id);
@@ -468,8 +468,13 @@ function appear(view, seen) {                                 // a new window of
   if (!r) { strange.add(key(view)); view.setAlpha_(1); return; }
   fill(r, parts);
   log("MilkyWay Fix: a window for", r.id);
-  if (!drawn(r)) veil(r);
-  unveil(r, 0);
+  const mine = r.view, bad = strayed(r);
+  if (bad || !drawn(r)) veil(r);
+  if (bad) after(0.02, () => guarded("start", () => { if (known.get(r.id) === r && r.view === mine) redo(r); }));
+  [0.25, 0.9].forEach(s => after(s, () => guarded("picture", () => { if (known.get(r.id) === r && r.view === mine && (r.veil || r.cold)) freshen(r); })));
+  [0.5, 1.5, 3, 6].forEach(s => after(s, () => guarded("start", () => { if (known.get(r.id) === r && r.view === mine && !r.busy && !r.start && !r.hold && strayed(r)) redo(r); })));
+  after(1, () => { if (r.view === mine) r.cold = false; });
+  if (!bad) unveil(r, 0);
   if (onStage(r)) return;
   if (again || (r.away && !r.born)) return r.away ? comeBack(r, true) : front(r);          // asked for once more, or there was only its bubble
   if (expected) return r.away ? doze(r, 0.1) : undefined;       // it was put away before it had come
@@ -627,15 +632,51 @@ function wake(r, coming) {                                    // a bubble: now i
   veil(r);
   r.born = Date.now();
   refused.delete(r.id);
-  if (!coming) try { summon(r.id); } catch (e) {
+  if (coming) { patience(r); return true; }
+  return rouse(r, 0);
+}
+// iOS ends an app that has been away for long, and its scene is still there: without a process, and nobody draws it any more.
+// MilkyWay would take that one, and the window would stay black. So the app is started first, and its window asked for when it runs.
+// (Without any scene MilkyWay starts the app itself, and waits.)
+const lifeless = id => { const s = sceneOf(id), t = cls("SBKeyboardFocusTarget"); return !!s && has(t, "targetForFBScene:") && !t.call("targetForFBScene:", s); };
+function rouse(r, tries) {
+  try {
+    if (tries >= 30 || !lifeless(r.id)) { summon(r.id); patience(r); return true; }
+    if (!tries) { r.cold = true; log("MilkyWay Fix:", r.id, "is not running, it is started first"); app().call("launchApplicationWithIdentifier:suspended:", r.id, true); }
+    after(0.2, () => guarded("start", () => { if (known.get(r.id) === r && !r.view && r.born && !r.busy) rouse(r, tries + 1); }));
+    return true;
+  } catch (e) {
     log("MilkyWay Fix: no window for", r.id, String(e));
     r.talk = null;
     close(r);
     app().call("launchApplicationWithIdentifier:suspended:", r.id, false);
     return false;
   }
-  patience(r);
-  return true;
+}
+// If it has happened all the same: the window shows another scene than the one the app has now. Then it is made once more, while
+// the picture of the app covers it.
+function strayed(r) {
+  const its = r.view ? ask(r.view, "scene") : null, now = its ? sceneOf(r.id) : null;
+  return !!now && key(now) !== key(its);
+}
+function redo(r) {
+  if ((r.redone = (r.redone || 0) + 1) > 2) return;
+  log("MilkyWay Fix:", r.id, "has started anew, its window is made again");
+  const v = r.view;
+  release(r);
+  dressed.delete(key(v));
+  Object.assign(r, { view: null, scene: null, born: Date.now(), cold: true });
+  veil(r);
+  if (r.cut) r.veil.setCenter_([W / 2, H / 2 - r.cut]);
+  v.call(GONE, null);
+  v.setHidden_(true);
+  after(0.15, () => guarded("start", () => { if (known.get(r.id) === r && !r.view && !r.busy) rouse(r, 0); }));
+}
+function freshen(r) {                                         // as MilkyWay does it when it makes the window: the running app, not its last picture
+  const live = "setDisplayMode:animationFactory:completion:", walk = (v, depth) => listed(v.subviews()).forEach(x => {
+    if (kind(x).startsWith("SBDeviceApplicationSceneView")) { if (has(x, live)) x.call(live, 4, null, null); ask(x, "_refresh"); } else if (depth < 2) walk(x, depth + 1);
+  });
+  if (r.main) walk(r.main, 0);
 }
 function summon(id) {                                         // as if its line had been chosen in the menu of its icon
   const menu = cls("SBHIconViewApplicationShortcutsContextMenuProvider"), item = make("SBSApplicationShortcutItem").init();
