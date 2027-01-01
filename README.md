@@ -10,13 +10,13 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-05-thử-nghiệm) | 0.5 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
+| [MilkyWay Fix](#milkyway-fix-06-thử-nghiệm) | 0.6 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 
 Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.5 (thử nghiệm)
+## MilkyWay Fix 0.6 (thử nghiệm)
 
 Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
@@ -49,7 +49,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 | Mở thẳng đoạn chat vừa có tin | Chạm dòng tin màu đỏ |
 | Xem 3 đoạn chat gần nhất | Chạm bong bóng |
 | Mở một đoạn chat | Chạm đoạn đó: bong bóng chạy lên góc trên của bên nó đang đứng, đoạn chat mở kín màn hình ở dưới |
-| Thu nhỏ | Chạm lại bong bóng, hoặc chạm ra ngoài đoạn chat |
+| Thu nhỏ | Chạm lại bong bóng, chạm ra ngoài đoạn chat, hoặc vuốt thanh home (ứng dụng bên dưới vẫn mở; vuốt lần nữa mới thoát) |
 | Chuyển sang ứng dụng chat khác | Chạm bong bóng của nó ở hàng trên cùng |
 | Dời chỗ | Kéo bong bóng |
 | Đóng | Thả vào dấu ✕ ở dưới, hoặc nhấn giữ rồi chạm ✕ |
@@ -65,6 +65,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 
 ### Thay đổi
 
+- **0.6**: đang mở đoạn chat từ bong bóng mà vuốt thanh home thì chỉ thu đoạn chat, không thoát ứng dụng bên dưới.
 - **0.5**: nội dung tin nhắn hiện ở badge đỏ của bong bóng, thay cho thông báo đẩy.
 - **0.4**: đoạn chat mở kín màn hình bên dưới bong bóng, như Android; cắt phần bàn phím trong ứng dụng khi gõ chữ.
 - **0.3**: bong bóng chat; kéo biểu tượng ở cạnh màn hình vào dấu ✕ để đóng.

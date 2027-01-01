@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.5";
+const VERSION = "0.6";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -1380,6 +1380,22 @@ hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange
   guarded("keyboard", () => { if (info && host) keyboardAt(!!info.keyboardOnScreen() && !info.isFloating(), info.keyboardPosition()); });
   return handled;
 });
+// Swiped up from the home bar while a chat is open: the chat goes, and the app below stays. The gesture belongs to SpringBoard
+// and asks there whether it may begin. It is told no, once; the next swipe leaves the app as always.
+const BOTTOM = 4;                                             // UIRectEdgeBottom
+function kept(edge, recognizer) {                             // true: this swipe was for the chat
+  if (!on || !stage || locked || !recognizer) return false;
+  const pull = edge ? ask(edge, "edgePullGestureRecognizer") || ask(edge, "screenEdgePanGestureRecognizer") : null;
+  if (pull ? key(pull) !== key(recognizer) : !/Pan/.test(kind(recognizer))) return false;             // (a tap on that edge is asked about, too)
+  let side = BOTTOM;
+  if (edge && has(edge, "edgePullGestureRecognizer")) try { side = Number(edge.call("valueForKey:", "_screenEdge")) || BOTTOM; } catch (e) { }
+  if (side !== BOTTOM) return false;                          // Notification Center, Control Center
+  after(0.02, () => guarded("home", () => { if (stage) collapse(); }));
+  return true;
+}
+const may = (c, sel, asEdge) => hook(c, sel, (self, orig, recognizer) => { let mine = false; guarded("home", () => { mine = kept(asEdge ? self : null, recognizer); }); return mine ? false : orig(); });
+may("SBGrabberTongue", "gestureRecognizerShouldBegin:", true) || may("SBFluidSwitcherGestureManager", "_shouldBeginBottomEdgePanGesture:", false);
+may("SBHomeGestureInteraction", "gestureRecognizerShouldBegin:", true);
 // Nobody keeps the keyboard on the Lock Screen: a passcode may need it.
 hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); if (stage) collapse(); known.forEach(r => hush(r, true)); } }); });
 // MilkyWay's line in the menu of an app icon: in the language of the phone, and with a sign like the others.
