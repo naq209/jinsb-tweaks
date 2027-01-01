@@ -8,13 +8,16 @@
 //   the home bar       swiped up, the window goes
 //   the lower corner   makes it larger or smaller
 //
+// And chat bubbles: when a messenger tells of a new message, its icon floats at the side of the screen. A tap shows its latest
+// chats, a tap on one of them opens it in a window.
+//
 // How it is built: MilkyWay keeps what it is good at, the app itself. Its window view is laid into a card of the size of the
 // screen, which is only ever scaled, as SpringBoard does it with the cards of the app switcher. So nothing of the app is laid
 // out again while a window moves, and all motion is left to Core Animation.
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.2";
+const VERSION = "0.3";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -24,6 +27,8 @@ const EDGE = 12;                                              // what is ours ar
 const CHIP = 58;                                              // a window that is put away: the icon of its app
 const LEAST = 0.4;                                            // the smallest window, as a part of the screen
 const KEYBOARD = 0.398;                                       // and the part of the screen an app keeps free for the keyboard
+const ROW = 64, FOOT = 48, WIDE = 300;                        // the list beside a bubble: a chat, the line below, all of it
+const ONE = [1, 0, 0, 1, 0, 0];
 const SIZES = { "Nhỏ": 0.46, "Vừa": 0.58, "Lớn": 0.74 };
 const LIGHTS = [[1, 0.373, 0.341], [0.996, 0.737, 0.18], [0.157, 0.784, 0.251]], SIGNS = ["xmark", "minus", "arrow.up.left.and.arrow.down.right"];
 
@@ -49,6 +54,7 @@ const owners = new Map();                                     // address of a vi
 const refused = new Map();                                    // app -> its window was closed before MilkyWay had made it: until when that one is not wanted
 const places = new Map();                                     // app -> where its window was last
 const strange = new Set();                                    // windows that are not as they are known, left as they are
+const talks = new Map();                                      // app -> its latest chats, the newest first, see told()
 let lead = null, holder = null, gave = 0, locked = false, keyTop = null, failed = "", vietnamese = true;
 
 // ---- motion ----
@@ -139,20 +145,36 @@ function gesture(type, name, view, r) {
 const box = frame => make("UIView").initWithFrame_(frame || [0, 0, 10, 10]);
 const middleOf = (view, frame) => { view.setBounds_([0, 0, frame[2], frame[3]]); view.setCenter_([frame[0] + frame[2] / 2, frame[1] + frame[3] / 2]); };
 function round(view, radius) { view.layer().setCornerRadius_(radius); view.layer().setCornerCurve_("continuous"); }
-function surface(r) {                                         // takes touches and is not seen. Not clear: iOS gives the touches on a clear view to the app below
-  const view = box();
-  view.setBackgroundColor_(paint([0.5, 0.5, 0.5], 0.02));
+const unseen = () => paint([0.5, 0.5, 0.5], 0.02);            // not clear: iOS gives the touches on a clear view to the app below
+function catcher(view) {                                      // takes touches and is not seen
+  view.setBackgroundColor_(unseen());
   if (has(view.layer(), "setHitTestsAsOpaque:")) view.layer().setHitTestsAsOpaque_(true);
+  return view;
+}
+function surface(r) {
+  const view = catcher(box());
   r.tools.addSubview_(view);
   return view;
 }
-function glass() {                                            // Liquid Glass, or the blur of earlier systems
+function glass(radius) {                                      // Liquid Glass, or the blur of earlier systems; its ends are round if no radius is given
   const g = cls("UIGlassEffect"), effect = g ? g.call("effectWithStyle:", 0) : cls("UIBlurEffect").call("effectWithStyle:", 8);
-  if (g) effect.setInteractive_(true);
+  if (g && !radius) effect.setInteractive_(true);
   const view = make("UIVisualEffectView").initWithEffect_(effect), c = cls("UICornerConfiguration");
-  if (g && c && has(view, "setCornerConfiguration:")) view.setCornerConfiguration_(c.capsuleConfiguration());
-  else view.setClipsToBounds_(true);
+  if (g && c && has(view, "setCornerConfiguration:")) view.setCornerConfiguration_(radius ? c.call("configurationWithUniformRadius:", cls("UICornerRadius").call("fixedRadius:", radius)) : c.capsuleConfiguration());
+  else { view.setClipsToBounds_(true); if (radius) round(view, radius); }
   return view;
+}
+function label(points, weight, tint, frame, text) {
+  const l = make("UILabel").initWithFrame_(frame);
+  l.setFont_(cls("UIFont").call("systemFontOfSize:weight:", points, weight));
+  l.setTextColor_(tint);
+  l.setText_(text || "");
+  return l;
+}
+function picture(name, points, weight, tint, frame) {
+  const v = make("UIImageView").initWithImage_(symbol(name, points, weight));
+  v.setTintColor_(tint); v.setContentMode_(4); v.setFrame_(frame);
+  return v;
 }
 // Dark on light and light on dark, whatever lies below: what is behind it without its colours, turned round and with more contrast.
 function ink(view) {
@@ -390,14 +412,16 @@ function veil(r) {
 const drawn = r => { const state = r.scene ? ask(r.scene, "contentState") : null; return state === null || state === 2; };     // 2: ready (as PullOver Pro asks it)
 function unveil(r, waited) {
   const v = r.veil;
-  if (!v || known.get(r.id) !== r) return;
+  if ((!v && !r.talk) || known.get(r.id) !== r) return;
   if (waited < 6 && !drawn(r)) return void after(0.06, () => guarded("veil", () => unveil(r, waited + 0.06)));
+  const wait = deliver(r) ? 0.5 : 0;                          // so that one sees the chat, and not how the app gets there
+  if (!v) return;
   r.veil = null;
-  fade(0.24, () => v.setAlpha_(0), 0.08);
-  after(0.4, () => v.removeFromSuperview());
+  fade(0.24, () => v.setAlpha_(0), 0.08 + wait);
+  after(0.4 + wait, () => v.removeFromSuperview());
 }
 function firstPlace(r, there) {                               // there: where MilkyWay shows it already
-  const a = area(r), size = SIZES[pref("size")] || SIZES["Vừa"], n = known.size - 1;
+  const a = area(r), size = SIZES[pref("size")] || SIZES["Vừa"], n = [...known.values()].filter(o => o !== r && !o.away).length;
   r.way = a.way;
   return within(r, there || places.get(r.id) || { x: a.r - W * size - 4 - 16 * (n % 3), y: a.t + 44 + 30 * (n % 4), s: size });
 }
@@ -413,7 +437,7 @@ function show(r, g, rect) {
 // Asked for in the menu of an icon. MilkyWay starts the app first and can need a second or more for it: the window opens at once.
 function expect(id) {
   const old = known.get(id);
-  if (old) return old.away ? comeBack(old) : front(old);
+  if (old) return old.away ? comeBack(old, true) : front(old);
   if (!host || host.isHidden() || !id) return;
   refused.delete(id);
   const holder = listed(host.subviews()).find(v => kind(v).startsWith("MWPassthroughView")), r = build(id, holder || host);
@@ -422,8 +446,9 @@ function expect(id) {
   let rect = null;
   try { rect = iconAt(id); } catch (e) { }
   show(r, firstPlace(r), rect);
-  after(8, () => guarded("menu", () => { if (known.get(id) === r && !r.view) close(r); }));       // it has given up
+  patience(r);
 }
+const patience = r => after(8, () => guarded("menu", () => { if (known.get(r.id) === r && !r.view && r.born) close(r); }));       // MilkyWay has given up
 function appear(view, seen) {                                 // a new window of MilkyWay; seen: it was there before this script
   const f = view.frame(), parts = inspect(view), place = view.superview();
   let r = parts && known.get(parts.id);
@@ -435,7 +460,7 @@ function appear(view, seen) {                                 // a new window of
   log("MilkyWay Fix: a window for", r.id);
   if (!drawn(r)) veil(r);
   unveil(r, 0);
-  if (again) return r.away ? comeBack(r) : front(r);          // asked for once more
+  if (again || (r.away && !r.born)) return r.away ? comeBack(r, true) : front(r);          // asked for once more, or there was only its bubble
   if (expected) return;
   let rect = null;
   if (!seen) try { rect = iconAt(r.id); } catch (e) { }
@@ -455,6 +480,7 @@ function putAway(r, side, y, speed) {
   const [x, cy] = chipAt(r, side, y), picture = face(r), rect = [x - CHIP / 2, cy - CHIP / 2, CHIP, CHIP];
   r.away = true; r.side = side; r.chipY = cy; r.open = false; r.turn++;
   if (!r.chip) chip(r);
+  count(r);
   r.chip.setCenter_([x, cy]);
   r.chip.setAlpha_(0);
   r.chip.setHidden_(false);
@@ -487,14 +513,34 @@ function chip(r) {
   r.badge = glass();                                          // as on the Home Screen while its icons are being moved
   middleOf(r.badge, [0, 0, 26, 26]);
   if (!cls("UIGlassEffect")) round(r.badge, 13);
-  const sign = make("UIImageView").initWithImage_(symbol("xmark", 10, 8));
-  sign.setTintColor_(color("labelColor")); sign.setContentMode_(4); sign.setFrame_([0, 0, 26, 26]);
-  r.badge.contentView().addSubview_(sign);
+  r.badge.contentView().addSubview_(picture("xmark", 10, 8, color("labelColor"), [0, 0, 26, 26]));
   r.badge.setAlpha_(0);
   r.badge.setHidden_(true);
   r.chip.addSubview_(r.badge);
   gesture("UITapGestureRecognizer", "drop", r.badge, r);
+  r.count = box([0, 0, 22, 22]);                              // how many messages are new, as on the Home Screen
+  r.count.setBackgroundColor_(color("systemRedColor"));
+  r.count.setUserInteractionEnabled_(false);
+  r.count.setAlpha_(0);
+  r.count.layer().setCornerRadius_(11);
+  r.digits = label(13.5, 0.3, color("whiteColor"), [0, 0, 22, 22]);
+  r.digits.setTextAlignment_(1);
+  r.count.addSubview_(r.digits);
+  r.chip.addSubview_(r.count);
+  r.n = 0;
   r.place.addSubview_(r.chip);
+}
+function count(r) {
+  const n = unread(r.id), was = r.n;
+  if (!r.chip || n === was) return;
+  r.n = n;
+  if (!n) return fade(0.2, () => r.count.setAlpha_(0));
+  const text = n > 99 ? "99+" : String(n), w = 13 + 9 * text.length;
+  r.digits.setText_(text);
+  middleOf(r.count, [76 - w, 3, w, 22]);                      // (on the right side there is no room for more)
+  r.digits.setFrame_([0, 0, w, 22]);
+  r.count.setAlpha_(1);
+  if (was && n > was && r.away && !r.hold) { r.icon.setTransform_([1.14, 0, 0, 1.14, 0, 0]); spring(0.42, 0.45, () => r.icon.setTransform_(ONE)); }
 }
 function badge(r, shown) {
   const turn = ++r.turn;
@@ -502,16 +548,41 @@ function badge(r, shown) {
   spring(0.34, 0.7, () => { r.badge.setAlpha_(shown ? 1 : 0); r.badge.setTransform_(shown ? [1, 0, 0, 1, 0, 0] : [0.4, 0, 0, 0.4, 0, 0]); });
   if (!shown) after(0.3, () => guarded("badge", () => { if (r.turn === turn) r.badge.setHidden_(true); }));
 }
-function comeBack(r) {
+function comeBack(r, coming) {                                // coming: MilkyWay is already at it
   if (!r.away || r.busy) return;
-  const [x, y] = r.chip.center();
+  fold();
+  seen(r.id);
+  if (!r.view && !r.born) {                                   // a bubble: now its app gets a window
+    veil(r);
+    r.born = Date.now();
+    refused.delete(r.id);
+    if (!coming) try { summon(r.id); } catch (e) {
+      log("MilkyWay Fix: no window for", r.id, String(e));
+      r.talk = null;
+      close(r);
+      return app().call("launchApplicationWithIdentifier:suspended:", r.id, false);
+    }
+    patience(r);
+  }
+  const [x, y] = r.chip.center(), g = within(r, r.keep || r.g || firstPlace(r));
   r.turn++;
+  r.rest[r.way] = g;
   r.chip.setAlpha_(0); r.chip.setHidden_(true); r.badge.setHidden_(true); r.badge.setAlpha_(0);
-  rise(r, [x - CHIP / 2, y - CHIP / 2, CHIP, CHIP], within(r, r.keep || r.g));
+  rise(r, [x - CHIP / 2, y - CHIP / 2, CHIP, CHIP], g);
 }
-const press = r => { if (r.view) r.view.call(GONE, null); else refused.set(r.id, r.born + 7000); };       // MilkyWay looks for an app for 6 seconds: its window may still come
+function summon(id) {                                         // as if its line had been chosen in the menu of its icon
+  const menu = cls("SBHIconViewApplicationShortcutsContextMenuProvider"), item = make("SBSApplicationShortcutItem").init();
+  const all = "activateShortcut:withBundleIdentifier:forIconView:", one = "shouldActivateApplicationShortcutItem:atIndex:forIconView:";
+  item.setType_(MENU);
+  item.setBundleIdentifierToLaunch_(id);
+  if (has(menu, all)) return menu.call(all, item, id, null);
+  if (!menu || !menu.call("instancesRespondToSelector:", one)) throw new Error("the menu is not known");
+  menu.alloc().call(one, item, 0, null);
+}
+const press = r => { if (r.view) r.view.call(GONE, null); else if (r.born) refused.set(r.id, r.born + 7000); };       // MilkyWay looks for an app for 6 seconds: its window may still come
 function drop(r) {
   release(r);
+  if (list && list.r === r) fold();
   [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.removeFromSuperview(); });
   owners.forEach((o, k) => { if (o === r) owners.delete(k); });
   if (r.view) dressed.delete(key(r.view));
@@ -524,13 +595,14 @@ function close(r, to) {                                       // to: thrown up w
   r.turn++;
   release(r);
   if (!r.away && r.before === null) places.set(r.id, within(r, r.start || r.g));
-  const g = to || { x: r.g.x + W * r.g.s * 0.07, y: r.g.y + H * r.g.s * 0.07, s: r.g.s * 0.86 };
+  if (list && list.r === r) fold();
   fade(0.1, () => { r.tools.setAlpha_(0); r.shade.setAlpha_(0); });
   if (r.away) spring(0.3, 0.9, () => { r.chip.setAlpha_(0); r.chip.setTransform_([0.5, 0, 0, 0.5, 0, 0]); });
-  else spring(0.36, 1, () => lay(r, g));
+  else spring(0.36, 1, () => lay(r, to || { x: r.g.x + W * r.g.s * 0.07, y: r.g.y + H * r.g.s * 0.07, s: r.g.s * 0.86 }));
   fade(0.2, () => r.card.setAlpha_(0), to ? 0.06 : 0);
   after(0.3, () => guarded("close", () => { press(r); drop(r); }));
 }
+const shut = (r, to) => { seen(r.id); close(r, to); };        // by the user: what was new has been seen
 // The app itself, on the whole screen: with its clock, its home bar and all. The window grows to the size of the screen, its
 // content goes behind the icon as in iPadOS while a window changes, and below that the app is opened the usual way.
 // MilkyWay lets go of the app first: it would send an app to the background that is in front by then.
@@ -621,7 +693,7 @@ function homed(r, pan, state) {                               // as one leaves a
   const [, vy] = pan.call("velocityInView:", r.place);
   if (state === 3 && dy < -24 && (vy < -260 || (dy < -110 && vy < 120))) {
     if (pref("swipe") === "Thu nhỏ") { const a = area(r), side = at.x + W * s / 2 > a.w / 2 ? 1 : 0; putAway(r, side, at.y + H * s / 2); r.start = null; return; }
-    close(r, { x: at.x + W * s * 0.2, y: at.y - clamp(-vy * 0.12, 60, 240), s: s * 0.6 });
+    shut(r, { x: at.x + W * s * 0.2, y: at.y - clamp(-vy * 0.12, 60, 240), s: s * 0.6 });
     r.start = null;
     return;
   }
@@ -631,16 +703,46 @@ function homed(r, pan, state) {                               // as one leaves a
 }
 function carried(r, pan, state) {
   if (!r.away) return;
-  if (state === 1) { if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
+  if (state === 1) { fold(); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
   if (!r.hold) return;
-  if (state <= 2) { const [dx, dy] = pan.call("translationInView:", r.place); return r.chip.setCenter_([r.hold[0] + dx, r.hold[1] + dy]); }
+  const b = r.bin;
+  if (state <= 2) {
+    const [dx, dy] = pan.call("translationInView:", r.place), at = [r.hold[0] + dx, r.hold[1] + dy], far = b ? Math.hypot(at[0] - b.at[0], at[1] - b.at[1]) : 999;
+    if (b && b.full ? far > 96 : far < 66) {                       // it draws the icon in, and holds it a little
+      b.full = !b.full;
+      if (b.full) tick(1);
+      spring(0.3, 0.72, () => { r.chip.setCenter_(b.full ? b.at : at); b.view.setTransform_(b.full ? [1.22, 0, 0, 1.22, 0, 0] : ONE); });
+    } else if (!b || !b.full) r.chip.setCenter_(at);
+    return;
+  }
+  r.bin = null;
+  if (b) {
+    const into = b.full && state === 3;
+    spring(0.36, 1, () => b.view.setTransform_(into ? [0.3, 0, 0, 0.3, 0, 0] : [1, 0, 0, 1, 0, 140]));
+    fade(0.2, () => b.view.setAlpha_(0), 0.08);
+    after(0.4, () => guarded("bin", () => b.view.removeFromSuperview()));
+    if (into) { r.hold = null; return shut(r); }
+  }
   const [vx, vy] = pan.call("velocityInView:", r.place), [x, y] = r.chip.center(), a = area(r);
   r.hold = null;
   r.side = x + vx * 0.14 > a.w / 2 ? 1 : 0;
   const to = chipAt(r, r.side, y + vy * 0.14), dx = to[0] - x, dy = to[1] - y, way = Math.hypot(dx, dy);
   r.chipY = to[1];
+  if (!a.way) spot = { side: r.side, y: to[1] };
   spring(0.44, 0.76, () => { r.chip.setCenter_(to); r.icon.setTransform_([1, 0, 0, 1, 0, 0]); }, way > 2 ? clamp((vx * dx + vy * dy) / way / way, 0, 24) : 0);
   after(0.2, () => tick(3));
+}
+function bin(r) {                                             // where an icon is let go of to close it
+  const a = area(r), view = glass(), at = [a.w / 2, a.b - 46];
+  middleOf(view, [at[0] - 31, at[1] - 31, 62, 62]);
+  if (!cls("UIGlassEffect")) round(view, 31);
+  view.contentView().addSubview_(picture("xmark", 20, 6, color("labelColor"), [0, 0, 62, 62]));
+  view.setUserInteractionEnabled_(false);
+  view.setTransform_([1, 0, 0, 1, 0, 140]);
+  r.place.addSubview_(view);
+  r.place.bringSubviewToFront_(r.chip);
+  spring(0.42, 0.78, () => view.setTransform_(ONE));
+  return { view, at, full: false };
 }
 function tapped(r, tap) {
   if (!r.open) { front(r); spread(r, true); return tick(0); }
@@ -648,7 +750,7 @@ function tapped(r, tap) {
   const dot = r.dots[i].view;
   dot.setAlpha_(0.55);
   fade(0.25, () => dot.setAlpha_(1));
-  if (i === 0) return close(r);
+  if (i === 0) return shut(r);
   if (i === 2) return full(r);
   spread(r, false);
   const a = area(r), side = r.g.x + W * r.g.s / 2 > a.w / 2 ? 1 : 0;
@@ -661,13 +763,246 @@ function touched(name, g) {
   if (name === "size") return sized(r, g, state);
   if (name === "home") return homed(r, g, state);
   if (name === "carry") return carried(r, g, state);
-  if (name === "edit") { if (state === 1 && r.away) badge(r, true); return; }
+  if (name === "edit") { if (state === 1 && r.away) { fold(); badge(r, true); } return; }
+  if (name === "fold") { if (state === 1 || state === 3) fold(); return; }
+  if (name.startsWith("row")) return picked(r, g, state, Number(name.slice(3)));
   if (state !== 3) return;
   if (name === "dots") return tapped(r, g);
   if (name === "full") return full(r);
   if (name === "front") { spread(r, false); return front(r); }
-  if (name === "back") return r.badge.alpha() > 0.5 ? badge(r, false) : comeBack(r);
-  if (name === "drop") return close(r);
+  if (name === "back") return r.badge.alpha() > 0.5 ? badge(r, false) : poked(r);
+  if (name === "drop") return shut(r);
+}
+
+// ---- chats ----
+// What messengers tell is kept here for as long as SpringBoard runs, and nowhere else: the latest chats of each app, and with
+// each of them the notification it came with. A bubble is a window that has been put away before it was ever open.
+const MESSENGERS = { "zalo": "vn.com.vng.zingalo", "messenger": "com.facebook.Messenger", "tin nhắn": "com.apple.MobileSMS", "messages": "com.apple.MobileSMS", "telegram": "ph.telegra.Telegraph", "whatsapp": "net.whatsapp.WhatsApp",
+  "instagram": "com.burbn.instagram", "discord": "com.hammerandchisel.discord", "viber": "com.viber", "line": "jp.naver.line" };
+const MIXED = ["com.burbn.instagram"];                        // not all it tells is a message
+const TINTS = [[0.35, 0.56, 0.97], [0.95, 0.54, 0.36], [0.3, 0.72, 0.52], [0.62, 0.48, 0.94], [0.93, 0.43, 0.58], [0.24, 0.66, 0.78]];
+let spot = { side: 1, y: 0 };                                 // where a bubble was put last
+let list = null;                                              // the list that is open: { r, back, plate, page, talks, keys, w, h, front }
+const unread = id => (talks.get(id) || []).reduce((n, t) => n + t.fresh, 0);
+function seen(id) {
+  (talks.get(id) || []).forEach(t => { t.fresh = 0; t.ids.clear(); });
+  const r = known.get(id);
+  if (r) count(r);
+}
+function nameOf(id) {                                         // as it is written below its icon
+  try { const a = cls("SBApplicationController").sharedInstance().applicationWithBundleIdentifier_(id); return a ? String(a.displayName()).normalize("NFC") : ""; } catch (e) { return ""; }
+}
+let asList = null, answers = new Map();
+function wanted(id) {                                         // is it one of the apps in the settings, by its name or its identifier?
+  const text = String(pref("apps") || "").normalize("NFC").toLowerCase();
+  if (text !== asList) { asList = text; answers = new Map(); }
+  if (!answers.has(id)) { const name = nameOf(id).toLowerCase(), own = id.toLowerCase(); answers.set(id, text.split(/[,;\n]+/).map(t => t.trim()).some(t => t && (t === name || t === own || (MESSENGERS[t] || "").toLowerCase() === own))); }
+  return answers.get(id);
+}
+const words = (obj, sel) => { const v = ask(obj, sel); return v === null ? "" : String(typeof v === "string" ? v : v.string()).normalize("NFC").replace(/\s+/g, " ").trim(); };       // (a text with attributes: its characters)
+const soon = () => after(0.05, () => guarded("look", look));
+function heard(request, again) {                              // a notification was posted, or changed (again)
+  if (!on || !pref("bubble")) return;
+  const id = String(request.sectionIdentifier() || "");
+  if (!id || !wanted(id)) return;
+  const said = request.content(), nid = String(request.notificationIdentifier());
+  if (!said || (again && !(talks.get(id) || []).some(t => t.ids.has(nid)))) return;
+  const chatty = !!(ask(said, "isCommunicationType") || ask(said, "isMessagingType")), when = ask(request, "timestamp"), how = ask(request, "alertOptions");
+  if (MIXED.includes(id) && !chatty) return;
+  if (!again && Object.prototype.toString.call(when) === "[object Date]" && Date.now() - when.getTime() > 90000) return;            // an old one, told again after SpringBoard has started
+  if (how && ask(how, "shouldSuppress")) return;              // a Focus keeps it quiet
+  const title = words(said, "title") || words(said, "header") || nameOf(id), sub = words(said, "subtitle"), text = words(said, "message") || words(said, "attributedMessage");
+  const group = chatty && !!sub, name = group ? sub : title, by = group ? title : sub;                // a group: its name stands below that of the sender
+  const thread = ask(request, "isUniqueThreadIdentifier") ? "" : String(ask(request, "threadIdentifier") || ""), act = ask(request, "defaultAction");
+  told(id, id === MESSENGERS.messages && thread ? thread : name + "\n" + thread, { name, text: by ? by + (text ? ": " + text : "") : text, note: ask(request, "userNotification"), url: act ? ask(act, "launchURL") : null }, nid, again);
+}
+function told(id, key, what, nid, again) {                    // note: its notification; url: what a tap on it opens, if it says so (as Messages does)
+  const all = talks.get(id) || [], t = all.find(x => x.key === key) || { key, fresh: 0, ids: new Set() }, r = known.get(id), had = t.ids.has(nid);
+  Object.assign(t, what, { when: again ? t.when || Date.now() : Date.now() });
+  talks.set(id, again ? all : [t, ...all.filter(x => x !== t)].slice(0, 40));
+  if (!had && !again && !(r && !r.away)) { t.ids.add(nid); t.fresh++; }
+  news(id);
+}
+function withdrawn(request) {                                 // read in the app or on another device, or taken away
+  const id = String(request.sectionIdentifier() || ""), nid = String(request.notificationIdentifier());
+  if (!talks.has(id)) return;
+  talks.get(id).forEach(t => { if (t.ids.delete(nid)) t.fresh = Math.min(t.fresh, t.ids.size); });
+  news(id);
+}
+function news(id) {
+  const r = known.get(id);
+  if (r) count(r);
+  if (list && list.r === r) { if (unread(id)) refill(); else fold(); }
+  soon();
+}
+function bubble(id) {                                         // it comes in from the side
+  const holder = listed(host.subviews()).find(v => kind(v).startsWith("MWPassthroughView")), r = build(id, holder || host);
+  if (!r) return seen(id);
+  try {
+    const a = area(r);
+    [r.card, r.shade, r.tools].forEach(v => v.setHidden_(true));
+    Object.assign(r, { away: true, born: 0, way: a.way, side: spot.side });
+    chip(r);
+    const [x, y] = chipAt(r, r.side, spot.y || a.t + (a.b - a.t) * 0.3);
+    r.chipY = y;
+    r.chip.setCenter_([x + (r.side ? 90 : -90), y]);
+    r.chip.setTransform_([0.6, 0, 0, 0.6, 0, 0]);
+    count(r);
+    spring(0.5, 0.7, () => { r.chip.setCenter_([x, y]); r.chip.setTransform_(ONE); });
+    log("MilkyWay Fix: a bubble for", id);
+  } catch (e) { known.delete(id); seen(id); drop(r); throw e; }               // not tried again until the next message
+}
+// The app is told what iOS tells it when one taps its notification: so it goes to that chat. It answers when it is through with
+// it; there is nothing to do then, but iOS may count on being able to pass that on.
+let answered = null;
+function deliver(r) {
+  const t = r.talk;
+  r.talk = null;
+  if (!t || !(t.note || t.url)) return false;
+  try {
+    const s = sceneOf(r.id), open = t.url && cls("UISOpenURLAction"), action = cls("UISNotificationResponseAction") || cls("UINotificationResponseAction");
+    if (!resident || !s || !has(s, "sendActions:")) throw new Error(!resident ? "jinsb is older than 2.4.0" : s ? "it cannot be told" : "no scene");
+    if (!open && !t.note) throw new Error("iOS does not say how");
+    if (!answered) answered = callback(() => { });
+    const way = open ? open.alloc().initWithURL_(t.url) : action.alloc().call("initWithResponse:withHandler:", cls("UNNotificationResponse").call("responseWithNotification:actionIdentifier:", t.note, "com.apple.UNNotificationDefaultActionIdentifier"), answered);
+    s.sendActions_(cls("NSSet").setWithObject_(way));
+    log("MilkyWay Fix:", r.id, "was asked for a chat");
+    return true;
+  } catch (e) { log("MilkyWay Fix:", r.id, "is open, but not at the chat:", String(e)); return false; }
+}
+function choose(r, t) {                                       // t: a chat, or null: the app as it is
+  const there = !!r.view;
+  r.talk = t;
+  comeBack(r);
+  if (there) after(0.25, () => guarded("chat", () => deliver(r)));
+}
+function poked(r) {                                           // the icon at the side was tapped
+  if (list && list.r === r) return fold();
+  const all = talks.get(r.id) || [], how = pref("tap");
+  if (!unread(r.id) || how === "Mở ứng dụng") return choose(r, null);
+  if (how === "Mở đoạn mới nhất") return choose(r, all[0]);
+  unfold(r);
+}
+
+// ---- the list beside a bubble ----
+const initials = name => { const sign = /[\p{L}\p{N}]/u, parts = name.split(" ").map(w => Array.from(w).find(c => sign.test(c))).filter(c => c); return (parts.length > 1 ? parts[0] + parts[parts.length - 1] : parts[0] || Array.from(name)[0] || "?").toUpperCase(); };
+function ago(when) {
+  const m = Math.max(0, Math.floor((Date.now() - when) / 60000));
+  return m < 1 ? say("vừa xong", "now") : m < 60 ? m + say(" phút", "m") : m < 1440 ? Math.floor(m / 60) + say(" giờ", "h") : Math.floor(m / 1440) + say(" ngày", "d");
+}
+function line(l, view, i, frame, title) {                     // takes a touch as the lines of a menu do
+  const v = catcher(box(frame));
+  round(v, 23);
+  v.setIsAccessibilityElement_(true);
+  v.setAccessibilityLabel_(title);
+  gesture("UILongPressGestureRecognizer", "row" + i, v, l.r).setMinimumPressDuration_(0);
+  l.keys.push(key(v));
+  view.addSubview_(v);
+  return v;
+}
+function rule(view, x, y, w) {
+  const v = box([x, y, w, 1 / device.scale]);
+  v.setBackgroundColor_(color("separatorColor"));
+  view.addSubview_(v);
+}
+function write(l) {                                           // its page: up to three chats, and a line for the app itself
+  const shown = (talks.get(l.r.id) || []).slice(0, 3), w = l.w - 10, h = 10 + shown.length * ROW + FOOT, page = box([0, 0, l.w, h]), soft = color("secondaryLabelColor"), dark = color("labelColor");
+  shown.forEach((t, i) => {
+    const v = line(l, page, i, [5, 5 + i * ROW, w, ROW], t.name), face = box([20, (ROW - 42) / 2, 42, 42]), letters = label(16, 0.3, color("whiteColor"), [0, 0, 42, 42], initials(t.name));
+    face.setBackgroundColor_(paint(TINTS[Array.from(t.name).reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % TINTS.length]));
+    face.layer().setCornerRadius_(21);
+    letters.setTextAlignment_(1);
+    face.addSubview_(letters);
+    v.addSubview_(face);
+    if (t.fresh) { const dot = box([7, ROW / 2 - 4, 8, 8]); dot.setBackgroundColor_(color("systemBlueColor")); dot.layer().setCornerRadius_(4); v.addSubview_(dot); }
+    const time = label(13, 0, soft, [w - 74, 13, 60, 18], ago(t.when));
+    time.setTextAlignment_(2);
+    v.addSubview_(time);
+    v.addSubview_(label(16, 0.3, dark, [73, 11, w - 73 - 76, 21], t.name));
+    const some = t.fresh > 1 ? t.fresh + say(" tin nhắn mới", " new messages") : t.fresh ? say("Tin nhắn mới", "New message") : say("Đã xem", "Seen");
+    v.addSubview_(label(14.5, 0, soft, [73, 33, w - 73 - 14, 19], (pref("words") && t.text) || some));
+    if (i) rule(page, 78, 5 + i * ROW, w - 78 - 9);
+  });
+  const y = 5 + shown.length * ROW, v = line(l, page, 9, [5, y + 1, w, FOOT], say("Mở ứng dụng", "Open app"));
+  rule(page, 25, y, w - 34);
+  v.addSubview_(picture("macwindow", 17, 5, dark, [20, 0, 42, FOOT]));
+  v.addSubview_(label(16, 0.23, dark, [73, 0, w - 73 - 14, FOOT], say("Mở ", "Open ") + (nameOf(l.r.id) || say("ứng dụng", "app"))));
+  Object.assign(l, { page, h, talks: shown });
+  l.plate.contentView().addSubview_(page);
+}
+function besideOf(l) {                                        // its first chat as high as the bubble, all of it on the screen
+  const a = area(l.r), [x, y] = l.r.chip.center(), way = l.r.side ? -1 : 1;
+  return [x + way * (CHIP / 2 + 10 + l.w / 2), clamp(y - 5 - ROW / 2, a.t, a.b - l.h) + l.h / 2];
+}
+function unfold(r) {
+  fold();
+  const a = area(r), l = { r, back: catcher(box([0, 0, a.w, a.h])), plate: glass(28), w: Math.min(WIDE, a.r - a.l - CHIP - 10), keys: [], front: frontApp() }, effect = l.plate.effect();
+  l.keys.push(key(l.back));
+  try {
+    for (const type of ["UITapGestureRecognizer", "UIPanGestureRecognizer"]) gesture(type, "fold", l.back, r);
+    write(l);
+    const from = r.chip.center(), to = besideOf(l);
+    l.plate.setBounds_([0, 0, l.w, l.h]);
+    l.plate.setCenter_(from);
+    l.plate.setTransform_([0.16, 0, 0, 0.16, 0, 0]);
+    l.plate.setEffect_(null);
+    l.page.setAlpha_(0);
+    [l.back, l.plate].forEach(v => r.place.addSubview_(v));
+    r.place.bringSubviewToFront_(r.chip);
+    spring(0.42, 0.8, () => { l.plate.setCenter_(to); l.plate.setTransform_(ONE); l.plate.setEffect_(effect); });
+    fade(0.18, () => l.page.setAlpha_(1), 0.09);
+  } catch (e) {                                               // never leave behind what takes all touches: then the app alone
+    [l.back, l.plate].forEach(v => v.removeFromSuperview());
+    l.keys.forEach(k => owners.delete(k));
+    log("MilkyWay Fix: no list:", String(e));
+    return choose(r, null);
+  }
+  list = l;
+  tick(0);
+}
+function refill() {                                           // something new while it is open
+  const l = list, old = l.page, gone = l.keys.splice(1);
+  gone.forEach(k => owners.delete(k));
+  write(l);
+  l.page.setAlpha_(0);
+  fade(0.16, () => { old.setAlpha_(0); l.page.setAlpha_(1); });
+  spring(0.36, 0.9, () => { l.plate.setBounds_([0, 0, l.w, l.h]); l.plate.setCenter_(besideOf(l)); });
+  after(0.2, () => guarded("list", () => old.removeFromSuperview()));
+}
+function fold() {
+  const l = list;
+  if (!l) return;
+  list = null;
+  l.keys.forEach(k => owners.delete(k));
+  l.back.removeFromSuperview();
+  fade(0.1, () => l.page.setAlpha_(0));
+  spring(0.3, 1, () => { l.plate.setCenter_(l.r.chip.center()); l.plate.setTransform_([0.16, 0, 0, 0.16, 0, 0]); l.plate.setEffect_(null); });
+  after(0.26, () => guarded("list", () => l.plate.removeFromSuperview()));
+}
+function picked(r, g, state, i) {
+  if (!list || list.r !== r) return;
+  const v = g.view(), [x, y] = g.call("locationInView:", v), [, , w, h] = v.bounds(), inside = x > -10 && y > -10 && x < w + 10 && y < h + 10;
+  if (state <= 2) return v.setBackgroundColor_(inside ? color("tertiarySystemFillColor") : unseen());
+  fade(0.2, () => v.setBackgroundColor_(unseen()));
+  if (state !== 3 || !inside) return;
+  tick(0);
+  choose(r, list.talks[i] || null);
+}
+
+// ---- a message to try it with ----
+const TRIAL = [["Mẹ", "Về ăn cơm nha con"], ["Nhóm lớp", "Hùng: Mai nhớ mang sách nhé"], ["Minh Anh", "Tối nay đi cà phê không?"]];
+let tried = null, tries = 0;
+function trial() {
+  const wants = !!pref("trial"), first = tried === null;
+  if (wants === tried) return;
+  tried = wants;
+  const turn = ++tries;
+  if (first) return;                                          // it was left on
+  if (!wants) return void talks.forEach((all, id) => { all.forEach(t => { if (t.key.startsWith("trial")) t.fresh = 0; }); talks.set(id, all.filter(t => !t.key.startsWith("trial"))); news(id); });
+  if (!host || host.isHidden()) log("MilkyWay Fix: MilkyWay is off, so there is no place for a bubble");
+  const id = Object.values(MESSENGERS).find(i => wanted(i) && nameOf(i));
+  if (!id) return log("MilkyWay Fix: none of the apps in the settings is installed");
+  TRIAL.forEach(([name, text], i) => after(1.5 + 1.1 * i, () => guarded("trial", () => { if (tries === turn && on) told(id, "trial" + i, { name, text, note: null, url: null }, "trial" + turn + i, false); })));
 }
 
 // ---- the keyboard ----
@@ -758,6 +1093,7 @@ function search() {
   if (host && key(host) === key(w)) { host = w; return true; }
   release();
   known.clear(); dressed.clear(); owners.clear(); strange.clear();
+  list = null;
   host = w;
   const inset = listed(w.safeAreaInsets());
   TOP = Math.max(20, ...inset); LOW = TOP > 30 ? 34 : 0;
@@ -781,16 +1117,22 @@ function look() {
     else if (name.startsWith("MWPassthroughView") && depth < 3) walk(view, depth + 1);          // with a second display its windows lie in one more view
   });
   walk(host, 0);
-  const now = known.size ? frontApp() : "", sure = Date.now() - asked > 900;
+  const waiting = pref("bubble") && !locked ? [...talks.keys()].filter(id => !known.has(id) && unread(id)) : [];
+  const now = known.size || waiting.length ? frontApp() : "", sure = Date.now() - asked > 900;
   let whole = null;
+  waiting.forEach(id => guarded("bubble", () => { if (now === id && (whole = whole || covering()).includes(id)) seen(id); else bubble(id); }));
+  if (list && (locked || list.front !== now)) fold();
   if (pref("lock") && !locked && !holder && lead && !(lead.away || lead.aside || lead.busy) && Date.now() - gave > 3000) { gave = Date.now(); guarded("keyboard", () => give(lead)); }
   known.forEach(r => guarded("look", () => {
-    if (r.busy || !r.view) return;
-    if (!r.view.superview()) return drop(r);                  // MilkyWay has closed it
+    if (r.busy || (!r.view && r.born)) return;
+    if (r.view && !r.view.superview()) return drop(r);        // MilkyWay has closed it
     if (r.scene && !r.scene.isValid()) return close(r);       // its app has ended
+    if (!r.view && !unread(r.id)) return close(r);             // a bubble with nothing to tell
     if (now !== r.id) r.clear = true;                         // (a window can be made out of the very app that is being left)
     if (sure && (r.aside || now === r.id)) { asked = Date.now(); whole = whole || covering(); if (!whole.includes(r.id)) r.clear = true; }
     if (whole && r.clear && whole.includes(r.id) !== r.aside) {          // its app is open on the whole screen: the window steps aside until it is left
+      if (!r.aside) seen(r.id);
+      if (!r.view) return close(r);
       r.aside = !r.aside;
       if (r.aside) release(r);
       [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.setUserInteractionEnabled_(!r.aside); });
@@ -800,6 +1142,7 @@ function look() {
     const a = area(r);
     if (r.way !== a.way) {                                    // the phone was turned: each way up has its own places
       r.way = a.way;
+      if (list && list.r === r) fold();
       if (r.away) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; spring(0.4, 0.9, () => r.chip.setCenter_(to)); } else { r.before = null; glide(r, within(r, r.rest[a.way] || r.g)); }
     } else if (!r.away && r.before === null && !near(r.g, within(r, r.g))) glide(r, within(r, r.g));
   }));
@@ -824,7 +1167,7 @@ hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange
   return handled;
 });
 // Nobody keeps the keyboard on the Lock Screen: a passcode may need it.
-hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) release(); }); });
+hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); } }); });
 // MilkyWay's line in the menu of an app icon: in the language of the phone, and with a sign like the others.
 let sign = null;
 hook("SBSApplicationShortcutItem", "localizedTitle", (self, orig) => { const title = orig(); return on && title === "Open in Window" ? say("Mở trong cửa sổ", "Open in Window") : title; });
@@ -855,14 +1198,27 @@ hook("SpringBoard", "launchApplicationWithIdentifier:suspended:", (self, orig, i
   });
   return done;
 });
-onPrefs(() => guarded("settings", () => { if (!pref("lock")) release(); gave = 0; }));
-onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
+// What apps tell: all of it goes through here. (If that is no longer so: what is shown as a banner.)
+const SOURCES = [["NCNotificationDispatcher", "NotificationWithRequest:"], ["SBNotificationBannerDestination", "NotificationRequest:"]];
+const listen = (c, sel, fn) => hook(c, sel, (self, orig, request) => { const done = orig(); guarded("chat", () => { if (request) fn(request); }); return done; });
+const source = SOURCES.find(([c, sel]) => listen(c, "post" + sel, request => heard(request, false)));
+if (source) { listen(source[0], "withdraw" + source[1], withdrawn); listen(source[0], "modify" + source[1], request => heard(request, true)); }
+else log("MilkyWay Fix: no bubbles: this iOS tells of its notifications in another way");
+
+onPrefs(() => guarded("settings", () => {
+  if (!pref("lock")) release();
+  gave = 0;
+  talks.forEach((all, id) => { if (!pref("bubble") || !wanted(id)) { seen(id); talks.delete(id); soon(); } });
+  trial();
+}));
+onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { guarded("switch", fold); talks.clear(); known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
 after(1.2, () => guarded("start", () => {
   scene = app().windowSceneManager().embeddedDisplayWindowScene();
   const size = scene.screen().bounds(), tongue = listed(cls("NSLocale").preferredLanguages())[0];
   W = Math.min(size[2], size[3]); H = Math.max(size[2], size[3]);
   vietnamese = !tongue || String(tongue).startsWith("vi");
   target = make(TARGET);
+  trial();
   log("MilkyWay Fix", VERSION, "ready on", device.model, "iOS", device.system, resident ? "" : "- jinsb is older than 2.4.0");
   const soon = "noteInterfaceOrientationChanged:duration:updateMirroredDisplays:force:logMessage:";
   if (has(app(), soon)) hook("SpringBoard", soon, (self, orig) => { orig(); after(0.02, () => guarded("look", look)); });              // (without it: a little later)

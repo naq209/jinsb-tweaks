@@ -10,13 +10,13 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-02-thử-nghiệm) | 0.2 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS |
+| [MilkyWay Fix](#milkyway-fix-03-thử-nghiệm) | 0.3 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-01-thử-nghiệm) | 0.1 | Nhập mật mã iPhone bằng phím đàn piano |
 
 Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.2 (thử nghiệm)
+## MilkyWay Fix 0.3 (thử nghiệm)
 
 Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
@@ -31,15 +31,35 @@ Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn tron
 | Đóng nhanh | Vuốt thanh home của cửa sổ lên |
 | Thu nhỏ nhanh | Hất cửa sổ ra cạnh màn hình |
 | Toàn màn hình nhanh | Chạm hai lần vào mép trên |
-| Dùng lại cửa sổ đã thu nhỏ | Chạm biểu tượng ở cạnh màn hình; kéo để dời chỗ, nhấn giữ để đóng |
+| Dùng lại cửa sổ đã thu nhỏ | Chạm biểu tượng ở cạnh màn hình; kéo để dời chỗ, thả vào dấu ✕ ở dưới để đóng |
 
 - **Toàn màn hình** là mở chính ứng dụng đó ra, nên đồng hồ và thanh home hoạt động như bình thường. Nút xanh gốc của MilkyWay chỉ phóng cửa sổ bằng màn hình, nên ba nút bị đồng hồ che mất.
 - **Bàn phím** hiện lên thì cửa sổ tự né, tắt đi thì cửa sổ về chỗ cũ. Gõ chữ trong cửa sổ cần jinsb 2.4.0 trở lên. Nếu chạm vào ô chữ mà bàn phím không hiện, bật **Bàn phím chỉ dành cho cửa sổ** trong cài đặt của tweak.
 - **Xoay máy**: cửa sổ xoay theo màn hình, không theo máy. Đang khoá xoay hoặc ở Màn hình chính thì cửa sổ đứng yên.
 - Tắt tweak thì cửa sổ trở về như MilkyWay gốc.
 
+### Bong bóng chat
+
+Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi lên ở cạnh màn hình, kèm số tin chưa xem.
+
+![Mô phỏng bong bóng chat](images/milkyway-chat.webp)
+
+| Muốn | Thì |
+| --- | --- |
+| Xem 3 đoạn chat gần nhất | Chạm bong bóng |
+| Mở một đoạn chat | Chạm đoạn đó: ứng dụng mở trong cửa sổ, tới đúng đoạn chat |
+| Dời chỗ | Kéo bong bóng |
+| Đóng | Thả vào dấu ✕ ở dưới, hoặc nhấn giữ rồi chạm ✕ |
+
+- **Thử trước**: gạt **Tin nhắn thử** trong cài đặt của tweak, bong bóng hiện sau vài giây. Tin thử chỉ mở ứng dụng, không mở đoạn chat.
+- **Ứng dụng**: có sẵn Zalo, Messenger, Tin nhắn, Telegram, WhatsApp, Instagram, Discord, Viber và LINE. Muốn thêm hay bớt thì sửa ô **Ứng dụng có bong bóng**, ghi tên như dưới biểu tượng của ứng dụng.
+- **Tin nhắn lấy từ thông báo của iOS**, nên ứng dụng phải được bật thông báo, và danh sách chỉ có những đoạn chat có tin mới từ lúc Inject.
+- **Mở đúng đoạn chat**: tweak báo cho ứng dụng giống như khi bạn chạm vào thông báo của nó. Ứng dụng nào không nhận thì chỉ mở ra như thường.
+- **Riêng tư**: tên và nội dung chỉ nằm trong bộ nhớ của máy, mất khi khởi động lại. Tweak không lưu ra file, không gửi đi đâu và không ghi vào Log. Trên Màn hình khoá không có gì hiện ra. Tắt **Hiện nội dung tin nhắn** thì danh sách chỉ còn tên và số tin.
+
 ### Thay đổi
 
+- **0.3**: bong bóng chat; kéo biểu tượng ở cạnh màn hình vào dấu ✕ để đóng.
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
 - **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
