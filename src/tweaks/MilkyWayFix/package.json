@@ -1,0 +1,18 @@
+{
+  "id": "vn.kingtuat.milkywayfix",
+  "name": "MilkyWay Fix",
+  "version": "0.1",
+  "author": "King Tuất",
+  "section": "System",
+  "only": "bar",
+  "description": "Sửa MilkyWay có sẵn trong jinsb: nút xanh không còn đẩy cửa sổ lên dưới đồng hồ, cửa sổ kẹt tự quay về, có thanh vuốt để thoát và nút gọi bàn phím. Cần bật MilkyWay.",
+  "prefs": [
+    { "key": "exit", "title": "Vuốt lên ở mép dưới cửa sổ để", "kind": "choice", "default": "Đóng cửa sổ", "options": ["Đóng cửa sổ", "Thu nhỏ"] },
+    { "key": "big", "title": "Ba nút to hơn cho dễ bấm", "kind": "switch", "default": true },
+    { "key": "keys", "title": "Nút bàn phím trên thanh tiêu đề", "kind": "switch", "default": true },
+    { "key": "avoid", "title": "Cửa sổ né bàn phím", "kind": "switch", "default": true },
+    { "key": "top", "title": "Chừa mép trên", "kind": "slider", "default": 50, "min": 44, "max": 80, "step": 1 },
+    { "kind": "note", "title": "Nút xanh: phóng to hết cỡ mà vẫn bấm được, bấm lại để về cỡ cũ. Cửa sổ kéo lên dưới đồng hồ hoặc ra ngoài màn hình sẽ tự quay lại." },
+    { "kind": "note", "title": "Bàn phím trong cửa sổ cần jinsb 2.4.0 trở lên. Nếu chạm vào ô chữ mà bàn phím vẫn không hiện, bấm biểu tượng bàn phím trên thanh tiêu đề rồi chạm lại. Khi biểu tượng đang xanh, chỉ cửa sổ đó gõ được; bấm lần nữa để trả bàn phím cho app bên dưới." }
+  ]
+}
