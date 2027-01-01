@@ -5,13 +5,16 @@
 // another call, iOS shows what it always shows.
 //
 // GPL-3.0. How the window is made and how touches reach a script follow Edge Launcher by Jond_ie
-// (https://github.com/Jond-ie/jinsb-repo, GPL-3.0).
-const VERSION = "0.1";
+// (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). The springs are those of the Dynamic Island when it opens to a card and
+// folds away, as agent-island measured them in the iPhone 17 simulator, iOS 27 (https://github.com/vihAan02/agent-island, MIT).
+const VERSION = "0.2";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "notchcall.";   // takes our gestures; the object is never set up
-const SPRING = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
+const SPRING = "animateWithSpringDuration:bounce:initialSpringVelocity:delay:options:animations:completion:";        // iOS 17 and later
+const SPRING_OLD = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
+const OPENS = 0.485, CLOSES = 0.45, CLOSES_DAMPING = 0.93;     // seconds for about one swing; 1 = no bounce
 const EAR_L = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAQAAAD/5HvMAAACq0lEQVR42s2ZS2sTURiGn3NJhbTaUKpI8VKkKogoUhCpLlRahYKIgmvBH9C9K3+AP0OwoAtduBA3RRSki4qCF1TwglZQ3BRKhWRmjos5jWmapLnNnO8NgTAE8vC+7/m+SaIA0Iyi2UmJPYxzgIPsY4xtrCtCoVHkoGYfMsgYRzjOJMcY99cSEjQ6HyBV83QkNe8Y4DBnuMAUuwCIIUu3VNPr6cMR+ysjTHGJi+z3IWbuVXNkjcVUo7zKPVZwOGJiXN8fHYCZKtZebvLOQ0WhgOqxBrjGswyc6jJG61/N8ASHI+obVA/dMv5IzPICh6MSFiiV8WftBl98fIGBUigFlLhNhKNCEhoI8J06yWLPPvVxXlmgwC3KPfWpr0oHwine9hBd3+e6BYa5gyPpKroMlPo0R4zrYo5ntP8MMM2vLtqUmQrAId7gKMsASkfBKAsdupSpDFDkQUdIGStdLPMdIJE9kvZIZRlA6T0nPGzTpVyk0RR52hYSeSHBCO/bGJW5yQAT/N5yoeQoC5wjIWq5dnNVAZjbokk5ywJ3WyLl/rXTMMSHFneVucsAk1SaNcnkDuSwLKM5Txzq14FGsVleNplJQWSAE0SNYjNBgByWn+zgNImc2DRD/Ggwt4PJANcb9CioR4qlTUiE9Whm04gkNNJCnUfBgc7WeRRYGlgkqfEosCxwZUNoweeRosCn/7EZwnsUMci0nFWrgd2s4vxeEyAD3K/eRQqQRXG5WmwRixaKLKehSSiSw7LGo5p/ngS0SDHrjz5SQhvmD45Extl3GFZ4DsRChhEKxWMESQNHSTb82xu8RQW+yjj26y2q8BopC817tCQJyAGvpNV6gjKiIivyWVJkir9806JCc3yUBARIiizVd4OkWjtK0oC2G2GRGWkdcsJ4kGaQQP0DyG52og6Dt3wAAAAASUVORK5CYII=";
 const EAR_R = "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAQAAAD/5HvMAAACyUlEQVR42u2aT2sTQRjGf7ubeIiFinjw4q148iKCeFSwl15EwbPgB+jdUz+AfgVPgoIeFPSgvRSxVHqIWNFKLcRUa8FaioWqmJ2d10Mmf5qmJruZ3RnBGXJYsoRfnud535nNJEAoYggaodS+/s0Gn1ilRp11vvMNzRYagtyBNJqQ0FzVeUOVJZbZ4Ee/2/MEEjQQAbDJArPMs0Kj646QAJCuV25AGm0MWuMZj1lg27wTESBmHvA9bM+EBEHY4T5XONwGKRlFBgprcyoDs8wNTrRRomFA7AO1lHnBVQ5lQbEJlKAQhFkmzeeW0qPYA4oRhJdMmcqNssLYAGra9JHrppCj0btF9qmJERQ3OWKUsdK+RtNmkbMmM9b6afbcNJihPEqAbQE1rXrHOVPcllec9FZphDuM29YmG5BCSJjOQ5ssQDHCVy6aRRLXQA2Et5wEynnu5dKoM8cxmyU+ClCM8JBKXslJCxQj3DOLA+6BGgYnzB+HIdV51N4BOweKEZ5TKUadwUAK4T1Hi8jOMEAJmk0m8q+s4YA0Cs2FvPvO8EAxwnS+XTkNUIxwt2h1DgZKEFYYy28JTQekUcScKTbMfwOKEWZc2NUfSCG8ouTCrn5AGoXitBu7+gEphFuu7NoPlKBZZ6yohXQwkEK45s6uXiCFUCVwqQ/72uGkW33o0WfONQ49+pz3B0ihWSxyIzYYSLjssv/sBUoQVikTuKyv7qcsDdwmJiro7GOAQhphl+M+JIj2duOB+/rqACmESwTuA905yfpCBVwHuhXqBOEJPym5D3RToQRhytavzFg42RK2GPfDMAhJgHl2fOhAncb41H2H3nsYecqPltgKdZ2yLwlq6rLkxxrWAar6o08T6HXrzNyP0WDCp0hDzZdVrGXZGr8K+AdICqAPiE+GhdTwaoR89hFIfALa9kuhiIhdvywT8C1F/8c/Nf4AvwqrJ1RC3H4AAAAASUVORK5CYII=";
-const LEVEL = 2500, LONGEST = 90, PREVIEW = 8;                // window level; seconds
+const LEVEL = 2500, LONGEST = 90;                             // window level; seconds
 const make = name => cls(name).alloc();
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const ask = (obj, sel) => has(obj, sel) ? obj.call(sel) : null;
@@ -22,43 +25,60 @@ const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
 let on = true, ui = null, W = 0;
 let showing = null;                                           // { call, preview, since }
+let test = null;                                              // the pretended call, from the switch to its end: { rings }
 let ignored = false;                                          // swiped away or answered: not again for this call
-let turn = 0, failed = "", springs = true, job = null, ran = false, block = null, looked = false;
+let turn = 0, failed = "", job = null, ran = false, block = null, looked = false;
 
 // ---- animation ----
 // A script can make a block only where it lives in SpringBoard. Elsewhere the notch grows without the bounce.
-function animate(seconds, damping, change) {
-  if (springs && typeof callback === "function") {
-    job = change; ran = false;
-    try {
-      if (!block) block = callback(() => { ran = true; if (job) job(); });
-      cls("UIView").call(SPRING, seconds, 0, damping, 0, 6, block, null);        // 6: touches are allowed, and it goes on from where it is
-    } catch (e) { log("NotchCall: no spring:", String(e)); }
-    job = null;
-    if (ran) return;
-    springs = false;
-  }
+function byBlock(change, send) {                              // UIView runs the block before it returns
+  if (typeof callback !== "function") return false;
+  job = change; ran = false;
+  try {
+    if (!block) block = callback(() => { ran = true; if (job) job(); });
+    send(block);
+  } catch (e) { log("NotchCall: no animation block:", String(e)); }
+  job = null;
+  return ran;
+}
+function plainly(seconds, delay, change) {
   const view = cls("UIView");
   view.call("beginAnimations:context:", null, null);
   try {
-    view.call("setAnimationDuration:", seconds * 0.7);
+    view.call("setAnimationDuration:", seconds);
+    if (delay && has(view, "setAnimationDelay:")) view.call("setAnimationDelay:", delay);
     view.call("setAnimationCurve:", 2);
     view.call("setAnimationBeginsFromCurrentState:", true);
     change();
   } finally { view.call("commitAnimations"); }
+}
+// How long such a spring takes to come to rest: the older method wants to know that instead.
+function rest(response, damping) {
+  const z = clamp(damping, 0.05, 0.995);
+  return Math.log(1000 * z / Math.sqrt(1 - z * z)) * response / (2 * Math.PI * z);
+}
+function spring(response, damping, change) {                  // 6: touches are allowed, and it goes on from where it is
+  const view = cls("UIView");
+  const done = byBlock(change, b => has(view, SPRING) ? view.call(SPRING, response, 1 - damping, 0, 0, 6, b, null)
+    : view.call(SPRING_OLD, rest(response, damping), 0, damping, 0, 6, b, null));
+  if (!done) plainly(response * 0.85, 0, change);
+}
+function fade(to, seconds, delay) {
+  const change = () => ui.content.setAlpha_(to);
+  if (!byBlock(change, b => cls("UIView").call("animateWithDuration:delay:options:animations:completion:", seconds, delay, 6, b, null))) plainly(seconds, delay, change);
 }
 
 // ---- the shape: a black view with round corners below, and two small pictures for the inward curves beside it ----
 const opened = () => { const m = clamp(num("margin", 8), 0, 40); return { w: W - 2 * m, h: num("height", 148), r: 42, ear: Math.min(m, 22) }; };
 const closed = () => ({ w: num("notchWidth", 162), h: num("notchHeight", 33), r: 20, ear: 6 });
 function shape(s) {
-  const x = (W - s.w) / 2;
+  const x = (W - s.w) / 2, k = s.w / ui.size[0];
   ui.panel.setFrame_([x, 0, s.w, s.h]);
   ui.panel.layer().setCornerRadius_(Math.min(s.r, s.h / 2));
   ui.left.setFrame_([x - s.ear, 0, s.ear, s.ear]);
   ui.right.setFrame_([x + s.w, 0, s.ear, s.ear]);
-  const c = ui.size;
-  ui.content.call("setCenter:", [s.w / 2, c[1] / 2]);         // stays in the middle while the notch grows around it
+  ui.content.call("setCenter:", [s.w / 2, s.h / 2]);          // what is in it comes out of the notch and grows with it
+  ui.content.setTransform_([k, 0, 0, k, 0, 0]);
 }
 function picture(base64) {
   const data = make("NSData").call("initWithBase64EncodedString:options:", base64, 0);
@@ -111,8 +131,7 @@ function build() {
   window.setWindowLevel_(LEVEL);
   window.setBackgroundColor_(color("clearColor"));
   whenGone(window, "setHidden:", 1);
-  const made = { window, target: make(TARGET), size: [0, 0] };
-  ui = made;
+  ui = { window, target: make(TARGET), size: [W, 100] };
   try {
     ui.panel = make("UIView").initWithFrame_([0, 0, 10, 10]);
     ui.panel.setBackgroundColor_(color("blackColor"));
@@ -142,8 +161,10 @@ function build() {
     ui.decline = button("decline", rgb(255, 69, 58), "phone.down.fill", "Từ chối");
     ui.answer = button("answer", rgb(48, 209, 88), "phone.fill", "Trả lời");
     gesture("UISwipeGestureRecognizer", "up", ui.panel).setDirection_(4);
+    ui.haptic = make("UIImpactFeedbackGenerator").initWithStyle_(2);                  // heavy; only the pretended call uses it
   } catch (e) { ui = null; throw e; }
-  log("NotchCall", VERSION, "ready on", device.model, "iOS", device.system, "screen", W, "x", H);
+  const how = typeof callback !== "function" ? "no bounce" : has(cls("UIView"), SPRING) ? "spring" : "older spring";
+  log("NotchCall", VERSION, "ready on", device.model, "iOS", device.system, "screen", W, "x", H, "-", how);
 }
 function arrange() {                                          // what is in the grown notch; everything lies below the real one
   const o = opened(), top = num("notchHeight", 33), middle = top + (o.h - top) / 2 - 2;
@@ -167,9 +188,13 @@ function initials(name) {
 function caller(call) {
   const name = ask(call, "displayName"), provider = ask(call, "provider"), from = ask(provider, "localizedName"), phone = ask(provider, "isTelephonyProvider");
   const video = !!ask(call, "isVideo");
-  let kind = video ? "Cuộc gọi video" : "Cuộc gọi đến";
+  let kind = video ? "Gọi video" : "Cuộc gọi đến";
   if (phone !== null && !phone && typeof from === "string" && from) kind += " · " + from;
   return { name: typeof name === "string" && name.trim() ? name.trim() : "Không rõ số", kind };
+}
+function pretended() {                                        // the same, from the settings
+  const name = String(pref("fakeName") || "").trim() || "Nguyễn Văn A", from = pref("fakeKind");
+  return { name, kind: from === "FaceTime" ? "Gọi video · FaceTime" : from === "Zalo" || from === "Messenger" ? "Cuộc gọi đến · " + from : "Cuộc gọi đến" };
 }
 function write(who) {
   const key = who.name + "\n" + who.kind;
@@ -183,36 +208,31 @@ function write(who) {
 }
 
 // ---- grow and shrink ----
+const opensDamping = () => 1 - 0.55 * clamp(num("bounce", 25), 0, 100) / 100;
 function grow(next, who) {
   if (!ui) build();
   showing = next;
   const id = ++turn;
   arrange();
   write(who);
-  ui.window.setHidden_(false);
+  [ui.decline, ui.answer].forEach(b => b.setAlpha_(1));
   shape(closed());
   ui.content.setAlpha_(0);
-  ui.content.setTransform_([0.8, 0, 0, 0.8, 0, -14]);
+  ui.window.setHidden_(false);
   // One turn of the run loop later: first the small shape has to be there.
-  after(0.03, () => {
+  after(0.03, () => guarded("grow", () => {
     if (id !== turn) return;
-    animate(0.6, 1 - 0.55 * clamp(num("bounce", 45), 0, 100) / 100, () => {
-      shape(opened());
-      ui.content.setAlpha_(1);
-      ui.content.setTransform_([1, 0, 0, 1, 0, 0]);
-    });
-  });
+    spring(OPENS, opensDamping(), () => shape(opened()));
+    fade(1, 0.2, 0.1);
+  }));
 }
 function shrink() {
   if (!showing) return;
   showing = null;
   const id = ++turn;
-  animate(0.4, 0.95, () => {
-    shape(closed());
-    ui.content.setAlpha_(0);
-    ui.content.setTransform_([0.8, 0, 0, 0.8, 0, -14]);
-  });
-  after(0.45, () => { if (id === turn) ui.window.setHidden_(true); });
+  fade(0, 0.15, 0);
+  spring(CLOSES, CLOSES_DAMPING, () => shape(closed()));
+  after(0.65, () => { if (id === turn) ui.window.setHidden_(true); });
 }
 function gone() { showing = null; turn++; if (ui) ui.window.setHidden_(true); }
 
@@ -231,20 +251,25 @@ function ringing() {
   for (const sel of ways) { const call = c.call(sel); if (call) return call; }
   return null;
 }
-function notNow() {                                           // iOS shows the call on the whole screen, or asks what to do with the other one
+function covered() {                                          // locked, or on its side: iOS shows a call on the whole screen
   const lock = cls("SBLockScreenManager").sharedInstance();
   if (ask(lock, "isUILocked")) return true;
   const cover = cls("SBCoverSheetPresentationManager");
   if (has(cover, "sharedInstance") && ask(cover.sharedInstance(), "isVisible")) return true;
-  if (cls("UIApplication").sharedApplication().activeInterfaceOrientation() !== 1) return true;
-  return Number(ask(center(), "currentCallCount") || 0) > 1;
+  return cls("UIApplication").sharedApplication().activeInterfaceOrientation() !== 1;
 }
 function look() {
-  if (!on || (showing && showing.preview)) return;
+  if (!on) return;
   const call = ringing();
+  if (test || (showing && showing.preview)) {                 // a real call comes before the pretended one
+    if (!call) return;
+    test = null;
+    gone();
+  }
   if (!call) { ignored = false; if (showing) shrink(); return; }
   if (ignored) return;
-  if (notNow()) { if (showing) gone(); return; }
+  // With two calls iOS asks what to do with the other one.
+  if (covered() || Number(ask(center(), "currentCallCount") || 0) > 1) { if (showing) gone(); return; }
   if (!showing) { grow({ call, preview: false, since: Date.now() }, caller(call)); if (!looked) { looked = true; after(1, report); } return; }
   if (Date.now() - showing.since > LONGEST * 1000) { ignored = true; return shrink(); }
   showing.call = call;
@@ -259,30 +284,66 @@ function report() {
 function press(name) {
   const now = showing;
   if (!now) return;
-  ignored = !now.preview;
+  if (now.preview) return pretend(now, name);
+  ignored = true;
   shrink();                                                   // whatever comes now, iOS's banner is free again
-  if (now.preview || name === "up") return;
+  if (name === "up") return;
   const call = ringing(), c = center(), sel = name === "answer" ? "answerCall:" : "disconnectCall:";
   if (!call) return;
   if (!has(c, sel)) { log("NotchCall: no", sel); return; }
   c.call(sel, call);
   log("NotchCall:", name);
 }
-function preview() {
-  if (!on || (showing && !showing.preview)) return;
-  grow({ call: null, preview: true, since: Date.now() }, { name: "Nguyễn Văn A", kind: "Xem thử" });
-  const id = turn;
-  after(PREVIEW, () => { if (id === turn) shrink(); });
+
+// ---- the pretended call: nobody is called and nothing is answered, it only looks and feels like one ----
+function startTest() {
+  const t = test = { rings: false }, wait = clamp(num("fakeDelay", 3), 0, 15);
+  log("NotchCall: pretended call in", wait, "s");
+  after(wait, () => guarded("pretended call", () => ringTest(t, 0)));
+}
+function ringTest(t, tries) {
+  if (test !== t || !on) return;
+  if (covered()) {                                            // as with a real call: not now. It waits up to 15 seconds more
+    if (tries < 30) return after(0.5, () => guarded("pretended call", () => ringTest(t, tries + 1)));
+    test = null;
+    return log("NotchCall: pretended call given up, the phone is locked or on its side");
+  }
+  t.rings = true;
+  grow({ call: null, preview: true, since: Date.now() }, pretended());
+  buzz(t);
+  after(clamp(num("fakeTime", 15), 5, 40), () => guarded("pretended call", () => { if (test === t) endTest(); }));
+}
+function buzz(t) {                                            // two short rolls, a pause, and again
+  if (test !== t || !pref("fakeBuzz")) return;
+  const knock = () => { if (test === t && ui) ui.haptic.impactOccurred(); };
+  [0.05, 0.13, 0.21, 0.29, 0.6, 0.68, 0.76, 0.84].forEach(s => after(s, knock));
+  after(2.2, () => buzz(t));
+}
+function endTest() {
+  test = null;
+  if (showing && showing.preview) shrink();
+}
+function pretend(now, name) {                                 // a button of the pretended call: it says so and folds away
+  if (now.pressed) return;
+  now.pressed = true;
+  test = null;
+  log("NotchCall: pretended call:", name);
+  if (name === "up") return shrink();
+  ui.written = "";
+  ui.kind.setText_(name === "answer" ? "Đã bấm nghe" : "Đã bấm từ chối");
+  (name === "answer" ? ui.decline : ui.answer).setAlpha_(0.25);
+  after(0.9, () => { if (showing === now) shrink(); });
 }
 
 // ---- what iOS and jinsb tell ----
-const guarded = (what, fn) => {                               // an error is written down once, and nothing of ours stays on the screen
+function guarded(what, fn) {                                  // an error is written down once, and nothing of ours stays on the screen
   try { fn(); } catch (e) {
     const text = what + ": " + e;
     if (failed !== text) { failed = text; log("NotchCall:", text); }
+    test = null;
     try { gone(); } catch (e2) { }
   }
-};
+}
 hook(TARGET, ACTION, (self, orig, recognizer) => {
   let name = "";
   try { name = recognizer ? String(recognizer.name()) : ""; } catch (e) { }
@@ -293,9 +354,13 @@ let wanted = pref("preview");
 onPrefs(() => guarded("settings", () => {
   const now = pref("preview"), flipped = now !== wanted;
   wanted = now;
-  if (flipped || (showing && showing.preview)) preview();     // a slider that is moved during the preview shows at once
+  if (flipped && on) return test ? endTest() : startTest();   // each flip of the switch, whichever way: it starts, or it stops
+  if (!showing || !ui) return;                                // what is moved while the notch is open shows at once
+  arrange();
+  if (showing.preview && !showing.pressed) write(pretended());
+  spring(0.3, 1, () => shape(opened()));
 }));
-onSwitch(value => { on = !!value; if (!on) guarded("switch", gone); });
+onSwitch(value => { on = !!value; if (!on) { test = null; guarded("switch", gone); } });
 after(1.5, () => guarded("start", () => {
   build();
   if (!has(center(), "incomingCall")) log("NotchCall: this iOS has no incomingCall, calls are not seen");

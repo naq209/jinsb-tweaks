@@ -1,18 +1,25 @@
 {
   "id": "vn.kingtuat.notchcall",
   "name": "NotchCall",
-  "version": "0.1",
+  "version": "0.2",
   "author": "King Tuất",
   "section": "Status Bar",
   "only": "bar",
-  "description": "Tai thỏ nở ra khi có người gọi: tên người gọi, nút nghe và từ chối. Kiểu Dynamic Island nhưng giữ hình tai thỏ. Làm cho iPhone 13.",
+  "description": "Tai thỏ nở ra khi có người gọi: tên người gọi, nút nghe và từ chối. Kiểu Dynamic Island nhưng giữ hình tai thỏ. Có phần giả lập người gọi để xem thử. Làm cho iPhone 13.",
   "prefs": [
-    { "key": "preview", "title": "Gạt để xem thử (8 giây)", "kind": "switch", "default": false },
+    { "key": "preview", "title": "Gọi thử: gạt để gọi, gạt lại để dừng", "kind": "switch", "default": false },
+    { "key": "fakeName", "title": "Tên người gọi", "kind": "text", "default": "Nguyễn Văn A" },
+    { "key": "fakeKind", "title": "Gọi bằng", "kind": "choice", "default": "Điện thoại", "options": ["Điện thoại", "FaceTime", "Zalo", "Messenger"] },
+    { "key": "fakeDelay", "title": "Chờ trước khi gọi (giây)", "kind": "slider", "default": 3, "min": 0, "max": 15, "step": 1 },
+    { "key": "fakeTime", "title": "Đổ chuông trong (giây)", "kind": "slider", "default": 15, "min": 5, "max": 40, "step": 5 },
+    { "key": "fakeBuzz", "title": "Rung khi gọi thử", "kind": "switch", "default": true },
+    { "key": "bounce", "title": "Độ nảy (%)", "kind": "slider", "default": 25, "min": 0, "max": 100, "step": 5 },
     { "key": "height", "title": "Chiều cao khi nở", "kind": "slider", "default": 148, "min": 120, "max": 200, "step": 2 },
     { "key": "margin", "title": "Cách mép màn hình", "kind": "slider", "default": 8, "min": 0, "max": 40, "step": 1 },
-    { "key": "bounce", "title": "Độ nảy (%)", "kind": "slider", "default": 45, "min": 0, "max": 100, "step": 5 },
     { "key": "notchWidth", "title": "Tai thỏ: rộng", "kind": "slider", "default": 162, "min": 140, "max": 220, "step": 1 },
     { "key": "notchHeight", "title": "Tai thỏ: cao", "kind": "slider", "default": 33, "min": 26, "max": 40, "step": 1 },
-    { "kind": "note", "title": "Cần để Cài đặt > Ứng dụng > Điện thoại > Cuộc gọi đến > Biểu ngữ. Vuốt tai thỏ lên để thu lại và dùng biểu ngữ gốc. Khi máy khoá hoặc xoay ngang, iOS tự hiện màn hình gọi như thường." }
+    { "kind": "note", "title": "Gọi thử chỉ là giả lập, không gọi cho ai. Gạt xong bạn có thể về màn hình chính hoặc mở app khác để chờ. Bấm nghe hay từ chối để xem nút có ăn không." },
+    { "kind": "note", "title": "Độ nảy 25% giống Dynamic Island khi bung thẻ lớn, 55% giống lúc viên nhỏ tách ra." },
+    { "kind": "note", "title": "Với cuộc gọi thật, cần để Cài đặt > Ứng dụng > Điện thoại > Cuộc gọi đến > Biểu ngữ. Vuốt tai thỏ lên để thu lại và dùng biểu ngữ gốc. Khi máy khoá hoặc xoay ngang, iOS tự hiện màn hình gọi như thường." }
   ]
 }
