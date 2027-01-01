@@ -10,13 +10,13 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-04-thử-nghiệm) | 0.4 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
+| [MilkyWay Fix](#milkyway-fix-05-thử-nghiệm) | 0.5 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 
 Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.4 (thử nghiệm)
+## MilkyWay Fix 0.5 (thử nghiệm)
 
 Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
@@ -40,12 +40,13 @@ Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn tron
 
 ### Bong bóng chat
 
-Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi lên ở cạnh màn hình, kèm số tin chưa xem.
+Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi lên ở cạnh màn hình. Badge đỏ của nó nở ra thành nội dung tin nhắn, vài giây sau thu lại thành số tin chưa xem.
 
-![Mô phỏng bong bóng chat](images/milkyway-chat.webp)
+![Mô phỏng bong bóng chat](images/milkyway-chat.png)
 
 | Muốn | Thì |
 | --- | --- |
+| Mở thẳng đoạn chat vừa có tin | Chạm dòng tin màu đỏ |
 | Xem 3 đoạn chat gần nhất | Chạm bong bóng |
 | Mở một đoạn chat | Chạm đoạn đó: bong bóng chạy lên góc trên của bên nó đang đứng, đoạn chat mở kín màn hình ở dưới |
 | Thu nhỏ | Chạm lại bong bóng, hoặc chạm ra ngoài đoạn chat |
@@ -54,6 +55,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 | Đóng | Thả vào dấu ✕ ở dưới, hoặc nhấn giữ rồi chạm ✕ |
 
 - **Thử trước**: gạt **Tin nhắn thử** trong cài đặt của tweak, bong bóng hiện sau vài giây. Tin thử chỉ mở ứng dụng, không mở đoạn chat.
+- **Thông báo đẩy** của các ứng dụng có bong bóng không thả xuống nữa, vì nội dung đã hiện ở badge đỏ. Tiếng, rung và Trung tâm thông báo vẫn như cũ. Khi máy khoá, khi đang ở trong chính ứng dụng đó, hoặc khi MilkyWay tắt thì iOS hiện thông báo như thường. Muốn giữ thông báo đẩy thì tắt **Tin hiện ở badge đỏ, thay thông báo đẩy**.
 - **Khi gõ chữ**, phần mà ứng dụng chừa trống cho bàn phím được cắt đi, nên ô nhập nằm ngay trên bàn phím thật. Phần chừa cho đồng hồ và thanh home cũng được cắt.
 - **Muốn mở trong cửa sổ** như bản 0.3 thì đổi **Đoạn chat mở ra** thành **Cửa sổ**. Khi xoay ngang, đoạn chat luôn mở trong cửa sổ.
 - **Ứng dụng**: có sẵn Zalo, Messenger, Tin nhắn, Telegram, WhatsApp, Instagram, Discord, Viber và LINE. Muốn thêm hay bớt thì sửa ô **Ứng dụng có bong bóng**, ghi tên như dưới biểu tượng của ứng dụng.
@@ -63,6 +65,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 
 ### Thay đổi
 
+- **0.5**: nội dung tin nhắn hiện ở badge đỏ của bong bóng, thay cho thông báo đẩy.
 - **0.4**: đoạn chat mở kín màn hình bên dưới bong bóng, như Android; cắt phần bàn phím trong ứng dụng khi gõ chữ.
 - **0.3**: bong bóng chat; kéo biểu tượng ở cạnh màn hình vào dấu ✕ để đóng.
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.

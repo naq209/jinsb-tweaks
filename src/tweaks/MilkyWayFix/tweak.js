@@ -8,8 +8,8 @@
 //   the home bar       swiped up, the window goes
 //   the lower corner   makes it larger or smaller
 //
-// And chat bubbles: when a messenger tells of a new message, its icon floats at the side of the screen. A tap shows its latest
-// chats. A tap on one of them opens it as on Android: the icon goes up into the corner of its side, and the chat takes the
+// And chat bubbles: when a messenger tells of a new message, its icon floats at the side of the screen, and the message is
+// written in the red badge of the icon instead of in a banner of iOS. A tap on the icon shows its latest chats. A tap on one of them opens it as on Android: the icon goes up into the corner of its side, and the chat takes the
 // screen below it.
 //
 // How it is built: MilkyWay keeps what it is good at, the app itself. Its window view is laid into a card of the size of the
@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.4";
+const VERSION = "0.5";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -544,7 +544,7 @@ function count(r) {
   const n = unread(r.id), was = r.n;
   if (!r.chip || n === was) return;
   r.n = n;
-  if (!n) return fade(0.2, () => r.count.setAlpha_(0));
+  if (!n) { hush(r); return fade(0.2, () => r.count.setAlpha_(0)); }
   const text = n > 99 ? "99+" : String(n), w = 13 + 9 * text.length;
   r.digits.setText_(text);
   middleOf(r.count, [76 - w, 3, w, 22]);                      // (on the right side there is no room for more)
@@ -552,7 +552,58 @@ function count(r) {
   r.count.setAlpha_(1);
   if (was && n > was && r.away && !r.hold) { r.icon.setTransform_([1.14, 0, 0, 1.14, 0, 0]); spring(0.42, 0.45, () => r.icon.setTransform_(ONE)); }
 }
+// The badge grows into the message, white on red, and after a while back into its number. In a view of its own: what reaches
+// beyond the icon would get no touches there.
+const PEEK = 300;                                             // as wide as it gets
+function peek(r, t) {
+  if (!r.away || !r.chip || r.busy || r.hold || r.aside || locked || (list && list.r === r)) return;
+  const text = t.name + (pref("words") ? ": " + (t.text || say("Tin nhắn mới", "New message")) : "");
+  let n = r.note;
+  if (!n) {
+    n = r.note = { view: box(peekSeed(r)), label: null, t, turn: 0 };
+    n.view.setBackgroundColor_(color("systemRedColor"));
+    n.view.setClipsToBounds_(true);
+    round(n.view, 11);
+    gesture("UITapGestureRecognizer", "peek", n.view, r);
+    r.place.addSubview_(n.view);
+  }
+  r.place.bringSubviewToFront_(n.view);
+  const old = n.label, l = n.label = label(14, 0.3, color("whiteColor"), [0, 0, 10, 10], text), turn = ++n.turn;
+  n.t = t;
+  l.setNumberOfLines_(2);
+  const size = l.sizeThatFits_([PEEK - 22, 60]), w = clamp(Math.ceil(size[0]), 12, PEEK - 22) + 22, h = Math.max(Math.ceil(size[1]), 17) + 9;
+  l.setFrame_([11, 0, w - 22, h]);
+  l.setAlpha_(0);
+  n.view.addSubview_(l);
+  n.h = h;
+  if (old) { fade(0.12, () => old.setAlpha_(0)); after(0.2, () => guarded("badge", () => old.removeFromSuperview())); }
+  spring(0.44, 0.78, () => { middleOf(n.view, peekAt(r, w, h)); n.view.layer().setCornerRadius_(Math.min(h / 2, 15)); });
+  fade(0.18, () => l.setAlpha_(1), 0.1);
+  after(clamp(3.2 + text.length * 0.035, 4, 7), () => guarded("badge", () => { if (r.note === n && n.turn === turn) hush(r); }));
+}
+function peekSeed(r) {                                        // the badge as it is
+  const [x, y] = r.chip.center(), w = r.n ? r.count.bounds()[2] : 22;
+  return stage ? [x + (stage.r.side ? -SMALL / 2 - 22 : SMALL / 2), y - 11, 22, 22] : [x + 35 - w, y - 38, w, 22];
+}
+function peekAt(r, w, h) {                                    // from the badge away from the side of the screen, and upwards; above a chat: beside the icon
+  const [x, y] = r.chip.center(), seed = peekSeed(r);
+  if (stage) return [stage.r.side ? x - SMALL / 2 - 6 - w : x + SMALL / 2 + 6, y - h / 2, w, h];
+  return [r.side ? seed[0] + seed[2] - w : seed[0], y - 16 - h, w, h];
+}
+function hush(r, now) {                                       // now: the icon is on its way already
+  const n = r.note;
+  if (!n) return;
+  r.note = null;
+  owners.delete(key(n.view));
+  n.view.setUserInteractionEnabled_(false);
+  if (now) { fade(0.12, () => n.view.setAlpha_(0)); return after(0.2, () => guarded("badge", () => n.view.removeFromSuperview())); }
+  fade(0.1, () => n.label.setAlpha_(0));
+  spring(0.36, 0.9, () => { middleOf(n.view, peekSeed(r)); n.view.layer().setCornerRadius_(11); });
+  fade(0.12, () => n.view.setAlpha_(0), r.n ? 0.26 : 0.14);
+  after(0.45, () => guarded("badge", () => n.view.removeFromSuperview()));
+}
 function badge(r, shown) {
+  hush(r, true);
   const turn = ++r.turn;
   if (shown) { r.badge.setHidden_(false); r.badge.setTransform_([0.4, 0, 0, 0.4, 0, 0]); tick(1); after(4, () => { if (r.turn === turn && r.away) badge(r, false); }); }
   spring(0.34, 0.7, () => { r.badge.setAlpha_(shown ? 1 : 0); r.badge.setTransform_(shown ? [1, 0, 0, 1, 0, 0] : [0.4, 0, 0, 0.4, 0, 0]); });
@@ -568,6 +619,7 @@ function comeBack(r, coming) {                                // coming: MilkyWa
 }
 function wake(r, coming) {                                    // a bubble: now its app gets a window
   fold();
+  hush(r, true);
   seen(r.id);
   if (r.view || r.born) return true;
   veil(r);
@@ -597,6 +649,7 @@ function drop(r) {
   release(r);
   if (list && list.r === r) fold();
   if (onStage(r)) clear();
+  hush(r, true);
   [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.removeFromSuperview(); });
   owners.forEach((o, k) => { if (o === r) owners.delete(k); });
   if (r.view) dressed.delete(key(r.view));
@@ -611,6 +664,7 @@ function close(r, to) {                                       // to: thrown up w
   if (!r.away && r.before === null) places.set(r.id, within(r, r.start || r.g));
   if (list && list.r === r) fold();
   if (onStage(r)) clear(r);
+  hush(r, true);
   fade(0.1, () => { r.tools.setAlpha_(0); r.shade.setAlpha_(0); });
   if (r.away) spring(0.3, 0.9, () => { r.chip.setAlpha_(0); r.chip.setTransform_([0.5, 0, 0, 0.5, 0, 0]); });
   else spring(0.36, 1, () => lay(r, to || { x: r.g.x + W * r.g.s * 0.07, y: r.g.y + H * r.g.s * 0.07, s: r.g.s * 0.86 }));
@@ -679,6 +733,7 @@ function tall(r) {
   Object.assign(r, { cut, bent: true });
 }
 function lineUp() {                                           // the icons beside each other, from the corner inwards; the one whose chat is open is bright
+  known.forEach(o => hush(o, true));
   const { r, order } = stage, a = area(r), y = rowTop() + SMALL / 2;
   known.forEach(o => { if (o.away && o.chip && !o.busy && !o.aside && !order.includes(o)) order.push(o); });
   stage.order = order.filter(o => known.get(o.id) === o && o.away && !o.busy);
@@ -735,6 +790,7 @@ function shrink(r, to, size) {                                // its card, into 
 }
 function clear(held) {                                        // the icons go back to where they were; held: not this one
   const { back, order } = stage;
+  known.forEach(o => hush(o, true));
   stage = null;
   owners.delete(key(back));
   back.setUserInteractionEnabled_(false);
@@ -813,7 +869,7 @@ function homed(r, pan, state) {                               // as one leaves a
 }
 function carried(r, pan, state) {
   if (!r.away) return;
-  if (state === 1) { fold(); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); if (stage) collapse(r); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
+  if (state === 1) { fold(); hush(r, true); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); if (stage) collapse(r); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
   if (!r.hold) return;
   const b = r.bin;
   if (state <= 2) {
@@ -876,6 +932,7 @@ function touched(name, g) {
   if (name === "edit") { if (state === 1 && r.away) { fold(); badge(r, true); } return; }
   if (name === "calm") { if (stage && (state === 1 || state === 3)) collapse(); return; }
   if (name === "fold") { if (state === 1 || state === 3) fold(); return; }
+  if (name === "peek") { if (state === 3 && r.note) { const { t } = r.note; tick(0); if (onStage(r)) { hush(r); r.talk = t; deliver(r); } else choose(r, t); } return; }
   if (name.startsWith("row")) return picked(r, g, state, Number(name.slice(3)));
   if (state !== 3) return;
   if (name === "dots") return tapped(r, g);
@@ -896,6 +953,7 @@ let spot = { side: 1, y: 0 };                                 // where a bubble 
 let list = null;                                              // the list that is open: { r, back, plate, page, talks, keys, w, h, front }
 const unread = id => (talks.get(id) || []).reduce((n, t) => n + t.fresh, 0);
 function seen(id) {
+  due.delete(id);
   (talks.get(id) || []).forEach(t => { t.fresh = 0; t.ids.clear(); });
   const r = known.get(id);
   if (r) count(r);
@@ -912,16 +970,22 @@ function wanted(id) {                                         // is it one of th
 }
 const words = (obj, sel) => { const v = ask(obj, sel); return v === null ? "" : String(typeof v === "string" ? v : v.string()).normalize("NFC").replace(/\s+/g, " ").trim(); };       // (a text with attributes: its characters)
 const soon = () => after(0.05, () => guarded("look", look));
-function heard(request, again) {                              // a notification was posted, or changed (again)
-  if (!on || !pref("bubble")) return;
+function ours(request, again) {                               // is it one for a bubble? { id, nid, said, chatty }
+  if (!on || !pref("bubble")) return null;
   const id = String(request.sectionIdentifier() || "");
-  if (!id || !wanted(id)) return;
+  if (!id || !wanted(id)) return null;
   const said = request.content(), nid = String(request.notificationIdentifier());
-  if (!said || (again && !(talks.get(id) || []).some(t => t.ids.has(nid)))) return;
+  if (!said || (again && !(talks.get(id) || []).some(t => t.ids.has(nid)))) return null;
   const chatty = !!(ask(said, "isCommunicationType") || ask(said, "isMessagingType")), when = ask(request, "timestamp"), how = ask(request, "alertOptions");
-  if (MIXED.includes(id) && !chatty) return;
-  if (!again && Object.prototype.toString.call(when) === "[object Date]" && Date.now() - when.getTime() > 90000) return;            // an old one, told again after SpringBoard has started
-  if (how && ask(how, "shouldSuppress")) return;              // a Focus keeps it quiet
+  if (MIXED.includes(id) && !chatty) return null;
+  if (!again && Object.prototype.toString.call(when) === "[object Date]" && Date.now() - when.getTime() > 90000) return null;            // an old one, told again after SpringBoard has started
+  if (how && ask(how, "shouldSuppress")) return null;         // a Focus keeps it quiet
+  return { id, nid, said, chatty };
+}
+function heard(request, again) {                              // a notification was posted, or changed (again)
+  const one = ours(request, again);
+  if (!one) return;
+  const { id, nid, said, chatty } = one;
   const title = words(said, "title") || words(said, "header") || nameOf(id), sub = words(said, "subtitle"), text = words(said, "message") || words(said, "attributedMessage");
   const group = chatty && !!sub, name = group ? sub : title, by = group ? title : sub;                // a group: its name stands below that of the sender
   const thread = ask(request, "isUniqueThreadIdentifier") ? "" : String(ask(request, "threadIdentifier") || ""), act = ask(request, "defaultAction");
@@ -933,6 +997,24 @@ function told(id, key, what, nid, again) {                    // note: its notif
   talks.set(id, again ? all : [t, ...all.filter(x => x !== t)].slice(0, 40));
   if (!had && !again && !(r && (!r.away || onStage(r)))) { t.ids.add(nid); t.fresh++; }
   news(id);
+  if (again || !pref("badge")) return;
+  if (r) peek(r, t); else if (!locked) due.set(id, t);                     // (its icon comes in a moment)
+}
+const due = new Map();                                        // app -> the message that its icon shows as soon as it is there
+let broken = false;                                           // no icon could be made here
+// iOS is about to show a banner. If the message goes into a badge, iOS only gets to know that it has been shown: that is what
+// its sound and its vibration wait for. In Notification Center it is as always.
+function instead(banner, request) {
+  if (!pref("badge") || broken || locked || !host || host.isHidden()) return false;
+  const one = ours(request, false), r = one && known.get(one.id);
+  if (!one || (r && (!r.away || r.aside)) || (frontApp() === one.id && covering().includes(one.id))) return false;
+  const boss = ask(banner, "delegate"), will = "destination:willPresentNotificationRequest:", loud = will + "suppressAlerts:", did = "destination:didPresentNotificationRequest:", gone = "destination:didDismissNotificationRequest:", next = "_setReadyForNotificationRequests";
+  if (has(boss, will)) boss.call(will, banner, request);
+  else if (has(boss, loud)) boss.call(loud, banner, request, false);
+  else { log("MilkyWay Fix: banners stay: iOS would be silent without them"); broken = true; return false; }
+  guarded("banner", () => { if (has(boss, did)) boss.call(did, banner, request); });
+  after(5, () => guarded("banner", () => { if (has(boss, gone)) boss.call(gone, banner, request); if (has(banner, next)) banner.call(next); }));          // (not sooner: it ends the sound)
+  return true;
 }
 function withdrawn(request) {                                 // read in the app or on another device, or taken away
   const id = String(request.sectionIdentifier() || ""), nid = String(request.notificationIdentifier());
@@ -948,7 +1030,7 @@ function news(id) {
 }
 function bubble(id) {                                         // it comes in from the side
   const holder = listed(host.subviews()).find(v => kind(v).startsWith("MWPassthroughView")), r = build(id, holder || host);
-  if (!r) return seen(id);
+  if (!r) { broken = true; due.delete(id); return seen(id); }
   try {
     const a = area(r);
     [r.card, r.shade, r.tools].forEach(v => v.setHidden_(true));
@@ -961,8 +1043,11 @@ function bubble(id) {                                         // it comes in fro
     count(r);
     spring(0.5, 0.7, () => { r.chip.setCenter_([x, y]); r.chip.setTransform_(ONE); });
     if (stage) spring(0.46, 0.8, lineUp);
+    const t = due.get(id);
+    due.delete(id);
+    if (t) after(0.42, () => guarded("badge", () => { if (known.get(id) === r && t.fresh && !r.note) peek(r, (talks.get(id) || [t])[0]); }));
     log("MilkyWay Fix: a bubble for", id);
-  } catch (e) { known.delete(id); seen(id); drop(r); throw e; }               // not tried again until the next message
+  } catch (e) { broken = true; known.delete(id); seen(id); drop(r); throw e; }               // not tried again until the next message
 }
 // The app is told what iOS tells it when one taps its notification: so it goes to that chat. It answers when it is through with
 // it; there is nothing to do then, but iOS may count on being able to pass that on.
@@ -1055,6 +1140,7 @@ function besideOf(l) {                                        // its first chat 
 }
 function unfold(r) {
   fold();
+  hush(r, true);
   const a = area(r), l = { r, back: catcher(box([0, 0, a.w, a.h])), plate: glass(28), w: Math.min(WIDE, a.r - a.l - CHIP - 10), keys: [], front: frontApp() }, effect = l.plate.effect();
   l.keys.push(key(l.back));
   try {
@@ -1257,6 +1343,7 @@ function look() {
     if (whole && r.clear && whole.includes(r.id) !== r.aside) {          // its app is open on the whole screen: the window steps aside until it is left
       if (!r.aside) seen(r.id);
       if (onStage(r)) collapse();
+      hush(r, true);
       if (!r.view) return close(r);
       r.aside = !r.aside;
       if (r.aside) release(r);
@@ -1268,6 +1355,7 @@ function look() {
     if (r.way !== a.way) {                                    // the phone was turned: each way up has its own places
       r.way = a.way;
       if (list && list.r === r) fold();
+      hush(r, true);
       if (stage) collapse();
       if (r.away) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; spring(0.4, 0.9, () => r.chip.setCenter_(to)); } else { r.before = null; glide(r, within(r, r.rest[a.way] || r.g)); }
     } else if (!r.away && r.before === null && !near(r.g, within(r, r.g))) glide(r, within(r, r.g));
@@ -1293,7 +1381,7 @@ hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange
   return handled;
 });
 // Nobody keeps the keyboard on the Lock Screen: a passcode may need it.
-hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); if (stage) collapse(); } }); });
+hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); if (stage) collapse(); known.forEach(r => hush(r, true)); } }); });
 // MilkyWay's line in the menu of an app icon: in the language of the phone, and with a sign like the others.
 let sign = null;
 hook("SBSApplicationShortcutItem", "localizedTitle", (self, orig) => { const title = orig(); return on && title === "Open in Window" ? say("Mở trong cửa sổ", "Open in Window") : title; });
@@ -1325,11 +1413,13 @@ hook("SpringBoard", "launchApplicationWithIdentifier:suspended:", (self, orig, i
   return done;
 });
 // What apps tell: all of it goes through here. (If that is no longer so: what is shown as a banner.)
-const SOURCES = [["NCNotificationDispatcher", "NotificationWithRequest:"], ["SBNotificationBannerDestination", "NotificationRequest:"]];
-const listen = (c, sel, fn) => hook(c, sel, (self, orig, request) => { const done = orig(); guarded("chat", () => { if (request) fn(request); }); return done; });
+const BANNERS = "SBNotificationBannerDestination", SOURCES = [["NCNotificationDispatcher", "NotificationWithRequest:"], [BANNERS, "NotificationRequest:"]];
+const replaced = (self, request) => { let done = false; guarded("banner", () => { done = !!request && instead(self, request); }); return done; };
+const listen = (c, sel, fn) => hook(c, sel, (self, orig, request) => { const done = c === BANNERS && sel.startsWith("post") && replaced(self, request) ? undefined : orig(); guarded("chat", () => { if (request) fn(request); }); return done; });
 const source = SOURCES.find(([c, sel]) => listen(c, "post" + sel, request => heard(request, false)));
 if (source) { listen(source[0], "withdraw" + source[1], withdrawn); listen(source[0], "modify" + source[1], request => heard(request, true)); }
-else log("MilkyWay Fix: no bubbles: this iOS tells of its notifications in another way");
+if (source && source[0] !== BANNERS) hook(BANNERS, "postNotificationRequest:", (self, orig, request) => { if (!replaced(self, request)) orig(); });
+if (!source) log("MilkyWay Fix: no bubbles: this iOS tells of its notifications in another way");
 
 onPrefs(() => guarded("settings", () => {
   if (!pref("lock")) release();
