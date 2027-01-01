@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.6";
+const VERSION = "0.7";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -220,6 +220,7 @@ function fill(r, parts) {                                     // MilkyWay's view
   const { view, gap, bar, main } = parts;
   if (r.view) { dressed.delete(key(r.view)); r.view.removeFromSuperview(); }           // the same app once more: MilkyWay has one process to look after for both
   Object.assign(r, parts);
+  lent.add(r.id);
   dressed.add(key(view));
   r.card.insertSubview_atIndex_(view, 0);
   view.setAutoresizingMask_(0);
@@ -471,7 +472,7 @@ function appear(view, seen) {                                 // a new window of
   unveil(r, 0);
   if (onStage(r)) return;
   if (again || (r.away && !r.born)) return r.away ? comeBack(r, true) : front(r);          // asked for once more, or there was only its bubble
-  if (expected) return;
+  if (expected) return r.away ? doze(r, 0.1) : undefined;       // it was put away before it had come
   let rect = null;
   if (!seen) try { rect = iconAt(r.id); } catch (e) { }
   show(r, firstPlace(r, seen ? { x: f[0], y: f[1], s: f[2] / W } : null), rect);
@@ -508,6 +509,7 @@ function putAway(r, side, y, speed) {
   }));
   const next = [...known.values()].reverse().find(o => o !== r && !o.away);
   if (next) front(next); else lead = null;
+  if (keyTop !== null) doze(r, 0.5);                          // put away while typing. Otherwise it goes on as before: it may be playing something
 }
 function chip(r) {
   r.chip = make("SBFTouchPassThroughView").initWithFrame_([0, 0, CHIP + 24, CHIP + 24]);
@@ -644,7 +646,61 @@ function summon(id) {                                         // as if its line 
   if (!menu || !menu.call("instancesRespondToSelector:", one)) throw new Error("the menu is not known");
   menu.alloc().call(one, item, 0, null);
 }
-const press = r => { if (r.view) r.view.call(GONE, null); else if (r.born) refused.set(r.id, r.born + 7000); };       // MilkyWay looks for an app for 6 seconds: its window may still come
+const press = (r, opens) => { if (r.view) letGo(r.view, r.id, opens); else if (r.born) refused.set(r.id, r.born + 7000); };       // MilkyWay looks for an app for 6 seconds: its window may still come
+// MilkyWay keeps the app of each of its windows in front, whether one sees the window or not: every second it tells the app so.
+// With the cursor in a text field such an app holds on to the keyboard, or takes it again and again, and gets what one types.
+// So the window of a chat that is put away is given back. Its icon stays, and with the next tap the window is made again.
+const lent = new Set();                                       // the apps MilkyWay has had in a window
+let quiet = false, silenced = "", left = "";
+function doze(r, wait, tries) {
+  const { turn } = r;
+  after(wait, () => guarded("sleep", () => {
+    if (known.get(r.id) !== r || r.turn !== turn || !r.away || r.busy || r.aside || onStage(r) || !r.view) return;
+    if (elsewhere(r.id)) return (tries || 0) < 6 ? doze(r, 0.5, (tries || 0) + 1) : undefined;      // on its way out of the screen
+    const v = r.view;
+    release(r);
+    dressed.delete(key(v));
+    Object.assign(r, { view: null, scene: null, born: 0, kept: true });
+    letGo(v, r.id);
+  }));
+}
+function letGo(view, id, opens) {                             // opens: it goes to the front now
+  lent.add(id);
+  if (opens) return view.call(GONE, null);
+  quiet = true;
+  try { view.call(GONE, null); } finally { quiet = false; }
+  view.setHidden_(true);
+  [0.12, 0.6, 1.6].forEach(s => after(s, () => guarded("sleep", () => lull(id))));
+}
+// Closing its window is not enough for MilkyWay: it notes the scene and the app, and forgets only the scene. From then on it
+// turns each "to the background" for that app into "to the front". While this script says it, that is not possible.
+function lull(id) {
+  const r = known.get(id);
+  if (!on || (r && (r.view || r.born)) || elsewhere(id)) return false;
+  const s = sceneOf(id);
+  if (!s || !s.settings().isForeground()) return false;
+  const manager = cls("MWBackgrounderManager"), to = s.settings().mutableCopy(), name = kind(to);
+  if (manager) try { manager.sharedInstance().call("setForeground:enabled:", id, false); } catch (e) { }
+  if (silenced !== name) { silenced = name; hook(name, "setForeground:", (self, orig, value) => quiet && value ? orig(false) : orig()); }
+  quiet = true;
+  try { to.setForeground_(false); s.call("updateSettings:withTransitionContext:", to, null); } finally { quiet = false; }
+  log("MilkyWay Fix:", id, s.settings().isForeground() ? "does not go to the background" : "is in the background");
+  return true;
+}
+// SpringBoard shows it itself, or is about to: as an app, or as a card in the switcher
+const elsewhere = id => views("SBDeviceApplicationSceneView").some(v => {
+  const w = v.window();
+  if (!w || w.isHidden() || (host && key(w) === key(host))) return false;
+  const a = ask(v, "application");
+  if (!a || String(a.bundleIdentifier()) !== id) return false;
+  const f = v.call("convertRect:toView:", v.bounds(), null), most = Math.max(W, H);
+  return f[2] > 20 && f[3] > 20 && f[0] < most && f[1] < most && f[0] + f[2] > 0 && f[1] + f[3] > 0;
+});
+function typing(id) {                                         // the keyboard is up, and this app has asked for it
+  const r = known.get(id);
+  if (r && r.away && r.view && !r.busy && !r.aside && !onStage(r)) return doze(r, 0.05);
+  if (lent.has(id) && !(r && (r.view || r.born))) lull(id);
+}
 function drop(r) {
   release(r);
   if (list && list.r === r) fold();
@@ -693,7 +749,7 @@ function full(r) {
   fade(0.2, () => plain.setAlpha_(1), 0.24);
   after(0.46, () => guarded("full screen", () => {
     r.shade.setHidden_(true);                                 // it would shine through the card that fades
-    press(r);
+    press(r, true);
     app().call("launchApplicationWithIdentifier:suspended:", id, false);
     let tries = 0;
     const wait = () => guarded("full screen", () => {
@@ -758,6 +814,7 @@ function expand(r) {
   } else {                                                    // from one chat to another: the first goes back into its icon
     release(before.r);
     shrink(before.r, before.r.chip.center(), SMALL);
+    doze(before.r, 0.22);
     owners.set(key(before.back), r);
     stage.r = r;
   }
@@ -808,6 +865,7 @@ function collapse(held) {                                     // held: the icon 
   release(r);
   clear(held);
   shrink(r, r.chip.center(), CHIP);
+  doze(r, 0.22);                                              // (by then the picture of its icon covers it)
   const next = [...known.values()].reverse().find(o => !o.away);
   lead = null;
   if (next) front(next);
@@ -1324,10 +1382,12 @@ function look() {
   });
   walk(host, 0);
   const waiting = pref("bubble") && !locked ? [...talks.keys()].filter(id => !known.has(id) && unread(id)) : [];
-  const now = known.size || waiting.length ? frontApp() : "", sure = Date.now() - asked > 900;
+  const now = known.size || waiting.length || lent.size ? frontApp() : "", gone = left, sure = Date.now() - asked > 900;
   let whole = null;
   waiting.forEach(id => guarded("bubble", () => { if (now === id && (whole = whole || covering()).includes(id)) seen(id); else bubble(id); }));
   if (list && (locked || list.front !== now)) fold();
+  left = now;
+  if (gone !== now && lent.has(gone)) [0.8, 2.5].forEach(s => after(s, () => guarded("sleep", () => { if (left !== gone) lull(gone); })));
   if (stage && (sure || stage.now !== now)) {                 // what lies below it has changed: one has gone somewhere else
     asked = Date.now(); stage.now = now; whole = whole || covering();
     if (whole.join() !== stage.under) guarded("chat", () => collapse());
@@ -1337,16 +1397,16 @@ function look() {
     if (r.busy || (!r.view && r.born)) return;
     if (r.view && !r.view.superview()) return drop(r);        // MilkyWay has closed it
     if (r.scene && !r.scene.isValid()) return close(r);       // its app has ended
-    if (!r.view && !unread(r.id)) return close(r);             // a bubble with nothing to tell
+    if (!r.view && !r.kept && !unread(r.id)) return close(r);  // a bubble with nothing to tell
     if (now !== r.id) r.clear = true;                         // (a window can be made out of the very app that is being left)
     if (sure && (r.aside || now === r.id)) { asked = Date.now(); whole = whole || covering(); if (!whole.includes(r.id)) r.clear = true; }
     if (whole && r.clear && whole.includes(r.id) !== r.aside) {          // its app is open on the whole screen: the window steps aside until it is left
       if (!r.aside) seen(r.id);
       if (onStage(r)) collapse();
       hush(r, true);
-      if (!r.view) return close(r);
+      if (!r.view && !r.kept) return close(r);
       r.aside = !r.aside;
-      if (r.aside) release(r);
+      if (r.aside) release(r); else if (r.away) doze(r, 0.6);
       [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.setUserInteractionEnabled_(!r.aside); });
       fade(0.2, () => { const a = r.aside ? 0 : 1; if (r.away) r.chip.setAlpha_(a); else { r.card.setAlpha_(a); r.shade.setAlpha_(a); r.tools.setAlpha_(a); } });
     }
@@ -1378,6 +1438,7 @@ hook(TARGET, ACTION, (self, orig, recognizer) => {
 hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange:shouldConsiderSnapshottingKeyboard:isLocalEvent:", (self, orig, info) => {
   const handled = orig();
   guarded("keyboard", () => { if (info && host) keyboardAt(!!info.keyboardOnScreen() && !info.isFloating(), info.keyboardPosition()); });
+  guarded("sleep", () => { if (on && info && host && lent.size && info.keyboardOnScreen()) typing(String(ask(info, "sourceBundleIdentifier") || "")); });
   return handled;
 });
 // Swiped up from the home bar while a chat is open: the chat goes, and the app below stays. The gesture belongs to SpringBoard
