@@ -10,27 +10,37 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-01-thử-nghiệm) | 0.1 | Cửa sổ của MilkyWay không còn bị kẹt dưới đồng hồ |
+| [MilkyWay Fix](#milkyway-fix-02-thử-nghiệm) | 0.2 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS |
 | [NotchCall](#notchcall-02-thử-nghiệm) | 0.2 | Tai thỏ nở ra khi có người gọi |
 
 Cả hai **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.1 (thử nghiệm)
+## MilkyWay Fix 0.2 (thử nghiệm)
 
-Bản sửa đi kèm cho MilkyWay có sẵn trong jinsb. MilkyWay vẫn là bản gốc và phải đang bật.
+Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
-Nút xanh của MilkyWay phóng cửa sổ bằng đúng màn hình, nên ba nút điều khiển nằm dưới đồng hồ và không bấm được nữa. Tweak này sửa như sau:
+![Mô phỏng MilkyWay Fix](images/milkyway-fix.webp)
 
-![Trước và sau khi có MilkyWay Fix](images/milkyway-fix.png)
+| Muốn | Thì |
+| --- | --- |
+| Mở | Nhấn giữ biểu tượng ứng dụng, chọn **Mở trong cửa sổ** |
+| Di chuyển | Kéo mép trên |
+| Đổi cỡ | Kéo góc dưới bên phải |
+| Đóng, thu nhỏ, toàn màn hình | Chạm ba chấm, rồi chạm nút đỏ, vàng hoặc xanh |
+| Đóng nhanh | Vuốt thanh home của cửa sổ lên |
+| Thu nhỏ nhanh | Hất cửa sổ ra cạnh màn hình |
+| Toàn màn hình nhanh | Chạm hai lần vào mép trên |
+| Dùng lại cửa sổ đã thu nhỏ | Chạm biểu tượng ở cạnh màn hình; kéo để dời chỗ, nhấn giữ để đóng |
 
-- **Nút xanh** phóng cửa sổ to hết cỡ mà vẫn bấm được, bấm lại để về cỡ cũ.
-- **Cửa sổ kẹt** dưới đồng hồ hoặc ngoài màn hình tự quay về.
-- **Thanh ở mép dưới** mỗi cửa sổ: vuốt lên để đóng (hoặc thu nhỏ, chọn trong cài đặt).
-- **Ba nút** to hơn một chút.
-- **Cửa sổ né bàn phím**, bàn phím tắt thì về chỗ cũ.
-- **Biểu tượng bàn phím** trên thanh tiêu đề: dùng khi chạm vào ô chữ mà bàn phím không hiện. Khi biểu tượng đang xanh, chỉ cửa sổ đó gõ được; bấm lần nữa để trả bàn phím cho app bên dưới.
+- **Toàn màn hình** là mở chính ứng dụng đó ra, nên đồng hồ và thanh home hoạt động như bình thường. Nút xanh gốc của MilkyWay chỉ phóng cửa sổ bằng màn hình, nên ba nút bị đồng hồ che mất.
+- **Bàn phím** hiện lên thì cửa sổ tự né, tắt đi thì cửa sổ về chỗ cũ. Gõ chữ trong cửa sổ cần jinsb 2.4.0 trở lên. Nếu chạm vào ô chữ mà bàn phím không hiện, bật **Bàn phím chỉ dành cho cửa sổ** trong cài đặt của tweak.
+- **Xoay máy**: cửa sổ xoay theo màn hình, không theo máy. Đang khoá xoay hoặc ở Màn hình chính thì cửa sổ đứng yên.
+- Tắt tweak thì cửa sổ trở về như MilkyWay gốc.
 
-Gõ chữ trong cửa sổ cần jinsb 2.4.0 trở lên.
+### Thay đổi
+
+- **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
+- **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
 ## NotchCall 0.2 (thử nghiệm)
 

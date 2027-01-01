@@ -1,18 +1,20 @@
 {
   "id": "vn.kingtuat.milkywayfix",
   "name": "MilkyWay Fix",
-  "version": "0.1",
+  "version": "0.2",
   "author": "King Tuất",
   "section": "System",
   "only": "bar",
-  "description": "Sửa MilkyWay có sẵn trong jinsb: nút xanh không còn đẩy cửa sổ lên dưới đồng hồ, cửa sổ kẹt tự quay về, có thanh vuốt để thoát và nút gọi bàn phím. Cần bật MilkyWay.",
+  "description": "Cửa sổ ứng dụng theo kiểu iPadOS cho MilkyWay: ứng dụng tràn hết cửa sổ, ba nút trên nền kính, thanh home riêng, chuyển động bám theo ngón tay, toàn màn hình thật. Cần jinsb 2.4.0 trở lên và bật MilkyWay.",
   "prefs": [
-    { "key": "exit", "title": "Vuốt lên ở mép dưới cửa sổ để", "kind": "choice", "default": "Đóng cửa sổ", "options": ["Đóng cửa sổ", "Thu nhỏ"] },
-    { "key": "big", "title": "Ba nút to hơn cho dễ bấm", "kind": "switch", "default": true },
-    { "key": "keys", "title": "Nút bàn phím trên thanh tiêu đề", "kind": "switch", "default": true },
-    { "key": "avoid", "title": "Cửa sổ né bàn phím", "kind": "switch", "default": true },
-    { "key": "top", "title": "Chừa mép trên", "kind": "slider", "default": 50, "min": 44, "max": 80, "step": 1 },
-    { "kind": "note", "title": "Nút xanh: phóng to hết cỡ mà vẫn bấm được, bấm lại để về cỡ cũ. Cửa sổ kéo lên dưới đồng hồ hoặc ra ngoài màn hình sẽ tự quay lại." },
-    { "kind": "note", "title": "Bàn phím trong cửa sổ cần jinsb 2.4.0 trở lên. Nếu chạm vào ô chữ mà bàn phím vẫn không hiện, bấm biểu tượng bàn phím trên thanh tiêu đề rồi chạm lại. Khi biểu tượng đang xanh, chỉ cửa sổ đó gõ được; bấm lần nữa để trả bàn phím cho app bên dưới." }
+    { "key": "size", "title": "Cỡ cửa sổ khi mở", "kind": "choice", "default": "Vừa", "options": ["Nhỏ", "Vừa", "Lớn"] },
+    { "key": "swipe", "title": "Vuốt thanh home của cửa sổ để", "kind": "choice", "default": "Đóng", "options": ["Đóng", "Thu nhỏ"] },
+    { "key": "throw", "title": "Hất sang cạnh để thu nhỏ", "kind": "switch", "default": true },
+    { "key": "avoid", "title": "Tự né bàn phím", "kind": "switch", "default": true },
+    { "key": "haptic", "title": "Rung phản hồi", "kind": "switch", "default": true },
+    { "key": "lock", "title": "Bàn phím chỉ dành cho cửa sổ", "kind": "switch", "default": false },
+    { "kind": "note", "title": "Bật mục này nếu chạm vào ô chữ trong cửa sổ mà bàn phím không hiện. Khi bật, ứng dụng bên dưới không gõ được cho tới khi cửa sổ thu nhỏ hoặc đóng." },
+    { "kind": "note", "title": "Mở: nhấn giữ biểu tượng ứng dụng rồi chọn Mở trong cửa sổ. Di chuyển: kéo mép trên. Đổi cỡ: kéo góc dưới bên phải. Ba chấm: đóng, thu nhỏ, toàn màn hình." },
+    { "kind": "note", "title": "Cửa sổ đã thu nhỏ nằm ở cạnh màn hình: chạm để mở lại, kéo để dời chỗ, nhấn giữ để đóng." }
   ]
 }
