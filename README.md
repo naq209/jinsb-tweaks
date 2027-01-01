@@ -11,7 +11,7 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-02-thử-nghiệm) | 0.2 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS |
-| [NotchCall](#notchcall-02-thử-nghiệm) | 0.2 | Tai thỏ nở ra khi có người gọi |
+| [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-01-thử-nghiệm) | 0.1 | Nhập mật mã iPhone bằng phím đàn piano |
 
 Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
@@ -43,7 +43,7 @@ Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn tron
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
 - **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
-## NotchCall 0.2 (thử nghiệm)
+## NotchCall 0.3 (thử nghiệm)
 
 Tai thỏ nở ra khi có người gọi: tên người gọi, nút từ chối và nút nghe. Kiểu Dynamic Island, nhưng giữ hình tai thỏ.
 
@@ -54,12 +54,25 @@ Tai thỏ nở ra khi có người gọi: tên người gọi, nút từ chối 
 - Khi máy khoá, xoay ngang hoặc đang có cuộc gọi khác, iOS hiện cuộc gọi như bình thường.
 - Kích thước mặc định dành cho iPhone 13.
 
+### Báo trạng thái
+
+![Mô phỏng tai thỏ báo trạng thái](images/notchcall-status.webp)
+
+Tai thỏ rộng ra hai bên vài giây rồi tự thu lại, mỗi mục tắt được trong cài đặt của tweak:
+
+- **Cắm sạc**: phần trăm pin, hoặc báo đã đầy.
+- **Gạt im lặng**: im lặng hay có chuông.
+- **Chỉnh âm lượng**: thanh âm lượng, thay cho thanh của iOS ở cạnh màn hình.
+
+Khi máy khoá, xoay ngang hoặc đang có cuộc gọi, iOS hiện như bình thường. Có người gọi đến đúng lúc đó thì cuộc gọi được ưu tiên.
+
 ### Giả lập người gọi
 
 Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra như có người gọi thật. Chọn được tên, gọi bằng app nào, chờ bao lâu, đổ chuông bao lâu và có rung hay không. Gạt lại để dừng. Phần này không gọi cho ai; có cuộc gọi thật thì cuộc gọi thật được ưu tiên.
 
 ### Thay đổi
 
+- **0.3**: báo khi cắm sạc, gạt im lặng, chỉnh âm lượng.
 - **0.2**: giả lập người gọi; chuyển động mở và thu theo số đo của Dynamic Island; chữ và nút lớn dần ra từ tai thỏ.
 - **0.1**: bản đầu.
 
