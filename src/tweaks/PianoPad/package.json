@@ -1,12 +1,13 @@
 {
   "id": "vn.kingtuat.pianopad",
   "name": "PianoPad",
-  "version": "0.1",
+  "version": "0.2",
   "author": "King Tuất",
   "section": "Lock Screen",
   "only": "bar",
-  "description": "Nhập mật mã iPhone bằng phím đàn piano: 1 là Đô, 2 là Rê, cho tới 0 là Mi cao. Có nút đổi qua lại với bàn phím số. Mật mã giữ nguyên, tweak không đọc và không lưu. Cần jinsb 2.4.0 trở lên.",
+  "description": "Mở khoá iPhone bằng đàn piano. Đặt mật khẩu riêng cho đàn, tối đa 30 nốt, không cần giống mật mã số; hoặc để mỗi phím là một số của mật mã. Có nút đổi qua lại với bàn phím số. Cần jinsb 2.4.0 trở lên.",
   "prefs": [
+    { "key": "melody", "title": "Mật khẩu đàn", "kind": "text", "default": "" },
     { "key": "try", "title": "Đánh thử", "kind": "switch", "default": false },
     { "key": "first", "title": "Khi mở màn hình mật mã, hiện", "kind": "choice", "default": "Đàn", "options": ["Đàn", "Bàn phím số", "Như lần trước"] },
     { "key": "labels", "title": "Chữ trên phím", "kind": "choice", "default": "Số", "options": ["Số", "Nốt", "Số và nốt", "Không"] },
@@ -14,9 +15,10 @@
     { "key": "octave", "title": "Âm vực", "kind": "choice", "default": "Vừa", "options": ["Trầm", "Vừa", "Cao"] },
     { "key": "haptic", "title": "Rung phản hồi", "kind": "switch", "default": true },
     { "key": "voice", "title": "Cách phát tiếng", "kind": "choice", "default": "Tự động", "options": ["Tự động", "Cách 1", "Cách 2", "Cách 3"] },
-    { "kind": "note", "title": "Phím trắng nhập số: 1 Đô, 2 Rê, 3 Mi, 4 Fa, 5 Sol, 6 La, 7 Si, 8 Đô, 9 Rê, 0 Mi. Phím đen chỉ phát tiếng, không nhập số." },
-    { "kind": "note", "title": "Tiếng đàn theo âm lượng chuông và tắt khi gạt im lặng. Nếu không nghe thấy gì khi Đánh thử, hãy đổi Cách phát tiếng." },
-    { "kind": "note", "title": "Người đứng gần có thể đoán mật mã qua tiếng đàn. Ở chỗ đông người, hãy gạt im lặng hoặc tắt Tiếng đàn." },
+    { "kind": "note", "title": "Mật khẩu đàn: ghi số trên các phím theo thứ tự, 4 đến 30 nốt, ví dụ 5565 87. Phím đen ghi thêm # sau phím trắng bên trái nó, ví dụ 1#. Để trống thì mỗi phím trắng là một số của mật mã iPhone." },
+    { "kind": "note", "title": "Khi dùng mật khẩu đàn: sau mỗi lần Inject, mở khoá bằng số một lần để đàn nhớ mật mã. Mật mã chỉ nằm trong bộ nhớ tạm, không lưu ra file và không ghi vào Log. Đánh sai 5 lần thì đàn nghỉ cho tới khi máy được mở khoá bằng cách khác." },
+    { "kind": "note", "title": "Quên mật khẩu đàn: bấm nút tròn để dùng bàn phím số, mở khoá rồi vào đây đổi." },
+    { "kind": "note", "title": "Tiếng đàn theo âm lượng chuông và tắt khi gạt im lặng. Nếu không nghe thấy gì khi Đánh thử, hãy đổi Cách phát tiếng. Người đứng gần có thể nhớ giai điệu, nên ở chỗ đông người hãy tắt tiếng." },
     { "kind": "note", "title": "Sau khi khởi động lại máy, iOS chỉ có bàn phím số cho tới khi bạn Inject lại, nên đừng quên mật mã bằng số." }
   ]
 }

@@ -4,18 +4,24 @@
 // black keys only sound, for a fuller tune or to mislead whoever looks on. A button changes to the number pad of iOS and back.
 //
 // Nothing about the passcode changes. The number pad of iOS stays where it is, unseen, and a key of the piano presses the
-// button of its digit there: iOS takes the digit, checks the passcode and counts the wrong ones, as always. This script never
-// asks what has been entered and writes nothing of it down. After a restart there is only the number pad until jinsb injects.
+// button of its digit there: iOS takes the digit, checks the passcode and counts the wrong ones, as always. After a restart
+// there is only the number pad until jinsb injects.
+//
+// Or the piano has a password of its own: a tune of up to 30 notes from the settings, whatever the passcode is. Only then this
+// script has to know the passcode, see "a password of its own"; without such a tune it never asks what has been entered.
 //
 // GPL-3.0. After two tweaks for older iPhones: Piano Passcode (2013) and PianoPass by SparkDev (2019). No code or sound of
 // theirs is in here: the notes are worked out below. How touches reach a script follows Edge Launcher by Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0).
-const VERSION = "0.1", SOUND = 1;                              // SOUND goes up when the notes are worked out in another way
+const VERSION = "0.2", SOUND = 1;                              // SOUND goes up when the notes are worked out in another way
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "pianopad.";     // takes our gestures; the object is never set up
 const LOCK = "SBUIPasscodeLockViewWithKeypad", PAD = "SBUIPasscodeLockNumberPad";
 const DOWN = "passcodeLockNumberPad:keyDown:", UP = "passcodeLockNumberPad:keyUp:", OFF = "passcodeLockNumberPad:keyCancelled:";
 const DIGITS = "1234567890", STEPS = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16], NAMES = ["Đô", "Rê", "Mi", "Fa", "Sol", "La", "Si", "Đô", "Rê", "Mi"];
 const BLACK = [[0, 1, -0.1], [1, 3, 0.1], [3, 6, -0.13], [4, 8, 0], [5, 10, 0.13], [7, 13, -0.1], [8, 15, 0.1]];      // after which white key, semitones above the first, how far from the middle
+const CODES = new Map([...STEPS.map((s, i) => [DIGITS[i], s]), ...BLACK.map(b => [DIGITS[b[0]] + "#", b[1]])]);      // as a tune is written: 1 to 0 the white keys, 1# the black one after 1
+const SIGNS = new Map([...CODES].map(([c, s]) => [s, c]));
+const LEAST = 4, MOST = 30, CHANCES = 5;                      // notes of a tune; and how often it may be wrong until the phone is opened in another way
 const BASE = { "Trầm": 48, "Vừa": 60, "Cao": 72 };            // the note of the first key
 const SHADE_W = "iVBORw0KGgoAAAANSUhEUgAAAAEAAACgCAYAAADNVQbCAAAAO0lEQVR42u3IoQ2AQBBFwckPdICgBGqh/2pYEnCLw5078zJ5tv04gwquVv2+Cu5A8LTMN/DNjMzaWT69chkeqvAnLIAAAAAASUVORK5CYII=";
 const SHADE_B = "iVBORw0KGgoAAAANSUhEUgAAAAEAAACACAYAAADK+QP0AAAANUlEQVR42mP4//8/BxMDAwMDnGAcHNzB5JZRp0EJHQSX4f///5JMDAwM/5gYGBj+oxJEiwEAaBwUVrki5GoAAAAASUVORK5CYII=";
@@ -194,6 +200,12 @@ function gesture(type, name, view) {
   view.addGestureRecognizer_(g);
   return g;
 }
+function word(size, weight, tint) {                           // text above the piano or over the whole window: as small as it has to be
+  const l = text(size, weight, tint);
+  l.setAdjustsFontSizeToFitWidth_(true);
+  l.setMinimumScaleFactor_(0.5);
+  return l;
+}
 function keyView(note, digit, shade) {
   const k = { note, digit, view: box(), lit: box(), shade: make("UIImageView").initWithImage_(shade) };
   k.view.setClipsToBounds_(true);
@@ -228,7 +240,9 @@ function build() {
     ui.bed.setClipsToBounds_(true);
     round(ui.bed, 18);
     ui.bed.setBackgroundColor_(paint(12, 13, 18, 0.62));      // what one sees between the keys
-    [ui.tray, ui.bed].forEach(v => ui.board.addSubview_(v));
+    ui.dots = word(24, 0.3, paint(255, 255, 255));            // above the keys: a dot for each note of its own password, or why it does not open
+    ui.hint = word(15, 0.23, paint(255, 255, 255, 0.9));
+    [ui.tray, ui.bed, ui.dots, ui.hint].forEach(v => ui.board.addSubview_(v));
     const white = picture(SHADE_W), black = picture(SHADE_B);
     STEPS.forEach((s, i) => keyView(s, DIGITS[i], white));
     BLACK.forEach(b => keyView(b[1], null, black));
@@ -249,6 +263,7 @@ function fit(p) {                                             // p: { x, y, w, h
   lay(ui.board, p.x, p.y, p.w, p.h);
   lay(ui.tray, 0, 0, p.w, p.h);
   lay(ui.bed, pad, pad, w, h);
+  [ui.dots, ui.hint].forEach(v => lay(v, 8, -42, p.w - 16, 28));
   ui.keys.forEach((k, i) => {
     if (k.digit !== null) {
       const kw = step - 1.6;
@@ -315,7 +330,7 @@ function arrange(lock) {
     if (!ui) build();
     if (trying) endTry();
     const start = pref("first");
-    n.piano = start === "Đàn" ? true : start === "Bàn phím số" ? false : last;
+    n.piano = own && !ready() ? false : start === "Đàn" ? true : start === "Bàn phím số" ? false : last;
     n.clicks = has(lock, "setPlaysKeypadSounds:") ? !!lock.playsKeypadSounds() : null;
     now = n;
     n.place.addSubview_(ui.stage);
@@ -332,7 +347,7 @@ function arrange(lock) {
   }
   lay(ui.stage, 0, 0, w, h);
   fit(where);
-  if (now.seen < 0) { mode(now.piano, false); watch(now); }
+  if (now.seen < 0) { mode(now.piano, false); score(now); watch(now); }
 }
 function watch(n) {
   if (n !== now) return n.stop && n.stop();
@@ -349,7 +364,8 @@ function watch(n) {
 }
 function mode(piano, moving) {
   const n = now;
-  n.piano = last = piano;
+  n.piano = piano;
+  if (!own || ready()) last = piano;                          // (not if there was no choice)
   if (n.held) release(false);
   ui.board.setHidden_(false);
   ui.board.setUserInteractionEnabled_(piano);
@@ -372,6 +388,7 @@ function leave() {
   n.covers.forEach(v => v.setHidden_(false));
   if (n.clicks !== null) n.lock.setPlaysKeypadSounds_(n.clicks);
   if (!trying) ui.stage.removeFromSuperview();
+  if (own) after(1.5, () => guarded("open", () => { if (isOpen()) { misses = 0; sending = false; } }));
   ui.keys.forEach(k => { k.lit.setAlpha_(0); k.view.setTransform_(PLAIN); });
 }
 function retreat(why) {                                       // whatever goes wrong: the number pad of iOS is there
@@ -408,6 +425,92 @@ function release(good) {
   // Three keys and not one digit: the other way, but not now, or one key could count twice.
   if (++n.tries >= 3) { way = (way + 1) % WAYS.length; retreat("iOS takes no digit from the piano, next time another way is tried"); }
 }
+
+// ---- a password of its own ----
+// iOS opens for its passcode alone. So if the piano is to open the phone with a tune that has nothing to do with it, the piano
+// has to know the passcode. It is taken over when it has just opened the phone on the number pad, and then entered on that pad
+// when the tune was right. It is held in memory and nowhere else, never written to a file or to the log, and forgotten when iOS
+// refuses it, when the tune is taken out of the settings, when the tweak is switched off, and when SpringBoard ends.
+let own = null;                                               // null: no tune in the settings; { notes }: null if what is there is none
+let secret = null, misses = 0, learning = 0, sending = false;
+const ready = () => !!(own && own.notes && secret && misses < CHANCES);
+const isOpen = () => { const c = cls("SBLockScreenManager"), locked = c ? ask(c.sharedInstance(), "isUILocked") : null; return locked === null ? null : !locked; };
+function read() {                                             // "5 5 6 5 8 7", "1 1# 2"
+  const text = String(pref("melody") || "").replace(/♯/g, "#").replace(/[\s,.;-]+/g, "");
+  learning++;
+  if (!text) { own = secret = null; return; }
+  const all = text.match(/[0-9]#?/g) || [], notes = all.map(c => CODES.get(c));
+  own = { notes: all.join("") === text && all.length >= LEAST && all.length <= MOST && !notes.includes(undefined) ? notes : null };
+  misses = 0;
+}
+const ends = tape => { const n = own.notes, from = tape.length - n.length; return from >= 0 && n.every((s, i) => tape[from + i] === s); };
+const why = () => !own || ready() ? "" : !own.notes ? "Mật khẩu đàn trong cài đặt chưa đúng" : !secret ? "Mở khoá bằng số một lần để đàn nhớ" : "Đàn đang nghỉ, hãy mở khoá bằng số";
+const beads = count => Array(Math.min(count, MOST)).fill("•").join(" ");
+function score(n) {
+  ui.hint.setText_(trying ? "" : why());
+  ui.dots.setText_(!trying && ready() ? beads(n.count || 0) : "");
+}
+function play(k) {                                            // the tune counts from any note on: after a wrong one just begin again
+  const n = now, turn = n.quiet = (n.quiet || 0) + 1;
+  n.tape = [...(n.tape || []), k.note].slice(-MOST);
+  n.count = (n.count || 0) + 1;
+  after(4, () => safely("quiet", () => { if (n === now && !n.dead && n.quiet === turn) { n.tape = []; n.count = 0; score(n); } }));
+  if (ready() && ends(n.tape)) return open(n);
+  score(n);
+  if (!ready() || n.count < own.notes.length) return;
+  n.count = 0;                                                // as iOS with a wrong passcode: it shakes, and not too often
+  misses++;
+  bump(2);
+  ui.dots.setTransform_([1, 0, 0, 1, -18, 0]);
+  spring(0.26, 0.24, () => ui.dots.setTransform_(PLAIN));
+  after(0.4, () => safely("wrong", () => { if (n !== now || n.dead) return; score(n); if (misses >= CHANCES && n.piano) after(1.2, () => safely("rest", () => { if (n === now && !n.dead && n.piano) mode(false, true); })); }));
+}
+let bell = null;
+function bump(how) {                                          // 0 right, 2 wrong
+  if (!pref("haptic")) return;
+  if (!bell) bell = make("UINotificationFeedbackGenerator").init();
+  bell.notificationOccurred_(how);
+}
+function open(n) {
+  n.tape = []; n.count = 0;
+  ui.dots.setText_(beads(own.notes.length));
+  sending = true;
+  if (n.clicks !== null) n.lock.setPlaysKeypadSounds_(false);
+  for (let i = 0; i < 12 && ask(n.pad, "showsBackspaceButton"); i++) n.deputy.call("passcodeLockNumberPadBackspaceButtonHit:", n.pad);       // what had been begun on the number pad
+  send(n, secret);
+  after(4, () => guarded("open", () => { if (sending && isOpen() === false) forget(); sending = false; }));
+}
+function send(n, code) {                                      // on the buttons of iOS, as a finger would
+  const press = d => { const b = n.buttons[d]; n.mark = changes; WAYS[way].down(n, b); WAYS[way].up(n, b, true); return taken(n); };
+  while (!WAYS[way].can(n) && way < WAYS.length - 1) way++;
+  [...code].forEach((d, i) => {
+    if (press(d) || i) return;
+    way = (way + 1) % WAYS.length;
+    if (!WAYS[way].can(n) || !press(d)) { sending = false; throw new Error("iOS takes no digit from the piano"); }
+  });
+  const field = ask(n.lock, "_entryField");
+  if (field && ask(field, "autoAcceptWhenMaxNumbersMet") === false) ask(field, "notePasscodeFieldDidAcceptEntry");      // a passcode of any length ends with OK
+}
+function forget() {
+  secret = null;
+  sending = false;
+  log("PianoPad: iOS has another passcode now: open the phone once on the number pad");
+  if (now && !now.dead && now.seen >= 0) { score(now); if (now.piano) mode(false, true); }
+}
+function entered(lock) {                                      // iOS is about to check a whole passcode: if it opens the phone, the piano knows it from then on
+  if (!on || !own || !own.notes || sending || isOpen() !== false) return;
+  const code = String(ask(lock, "passcode") || ""), turn = ++learning;
+  if (!/^[0-9]{4,}$/.test(code)) return;
+  let waits = 0;
+  const stop = every(0.25, () => guarded("learn", () => {
+    if (turn !== learning || ++waits > 20) return stop();
+    if (!isOpen()) return;
+    stop();
+    if (!secret) log("PianoPad: its own password opens the phone from now on");
+    secret = code;
+    misses = 0;
+  }));
+}
 function touched(name, g) {
   const state = g.call("state");
   if (name === "flip") { if (state === 3) { tick(); if (trying) endTry(); else if (now) mode(!now.piano, true); } return; }
@@ -418,7 +521,8 @@ function touched(name, g) {
     guarded("tick", tick);
     light(k, true);
     if (trying) return shown(k);
-    if (k.digit !== null && now && !now.dead) { enter(k); now.by = k; }
+    if (!now || now.dead) return;
+    if (own) play(k); else if (k.digit !== null) { enter(k); now.by = k; }
   } else if (state >= 3) {
     light(k, false);
     if (now && now.held && now.by === k) release(state === 3);
@@ -443,10 +547,22 @@ function startTry() {
     ui.title.setFrame_([20, h * 0.15, w - 40, 30]);
     ui.heard = text(34, 0.3, paint(255, 255, 255));
     ui.heard.setFrame_([20, h * 0.24, w - 40, 44]);
-    [ui.back, ui.title, ui.heard].forEach(v => ui.window.addSubview_(v));
+    ui.tune = word(20, 0.23, paint(255, 255, 255, 0.92));
+    ui.tune.setNumberOfLines_(2);
+    ui.tune.setFrame_([20, h * 0.325, w - 40, 54]);
+    ui.about = word(14, 0, paint(255, 255, 255, 0.6));
+    ui.about.setNumberOfLines_(2);
+    ui.about.setFrame_([20, h * 0.4, w - 40, 40]);
+    [ui.back, ui.title, ui.heard, ui.tune, ui.about].forEach(v => ui.window.addSubview_(v));
   }
   trying = true;
+  ui.take = [];
   ui.heard.setText_("♪");
+  ui.tune.setText_("");
+  ui.about.setText_(!own ? "Dãy số hiện ở trên ghi được vào ô Mật khẩu đàn" : own.notes ? "Đánh thử mật khẩu đàn của bạn" : "Mật khẩu đàn trong cài đặt chưa đúng: cần 4 đến 30 nốt, chỉ gồm số và dấu #");
+  ui.title.setText_("Đánh thử");
+  ui.title.setTextColor_(paint(255, 255, 255));
+  [ui.dots, ui.hint].forEach(v => v.setText_(""));
   ui.window.addSubview_(ui.stage);
   lay(ui.stage, 0, 0, w, h);
   const height = Math.min(228, h * 0.27), edge = h * 0.83;
@@ -459,7 +575,17 @@ function startTry() {
   ui.window.setHidden_(false);
   spring(0.45, 0.86, () => { ui.window.setAlpha_(1); ui.board.setAlpha_(1); ui.board.setTransform_(PLAIN); });
 }
-function shown(k) { ui.heard.setText_(k.digit === null ? "♯" : NAMES[DIGITS.indexOf(k.digit)] + "  ·  " + k.digit); }
+function shown(k) {                                           // what was played, as it is written in the settings
+  const t = ui.take, turn = ui.quiet = (ui.quiet || 0) + 1, right = () => own && own.notes && ends(t);
+  t.push(k.note);
+  if (t.length > MOST) t.shift();
+  ui.heard.setText_(k.digit === null ? "♯  ·  " + SIGNS.get(k.note) : NAMES[DIGITS.indexOf(k.digit)] + "  ·  " + k.digit);
+  ui.tune.setText_(t.map(s => SIGNS.get(s)).join(" "));
+  ui.title.setText_(right() ? "Đúng mật khẩu đàn" : "Đánh thử");
+  ui.title.setTextColor_(right() ? paint(48, 209, 88) : paint(255, 255, 255));
+  if (right()) { bump(0); ui.take = []; }
+  after(4, () => guarded("try", () => { if (trying && ui.quiet === turn) ui.take = []; }));        // what comes next is a new tune
+}
 function endTry() {
   trying = false;
   fade(0.2, () => ui.window.setAlpha_(0));
@@ -484,16 +610,20 @@ hook(TARGET, ACTION, (self, orig, recognizer) => {
 hook(LOCK, "layoutSubviews", (self, orig) => { orig(); safely("layout", () => arrange(self)); });
 hook(LOCK, "didMoveToWindow", (self, orig) => { orig(); safely("window", () => { if (self.window()) arrange(self); else if (now && key(now.lock) === key(self)) leave(); }); });
 hook(LOCK, "passcodeEntryFieldTextDidChange:", (self, orig) => { orig(); changes++; });                     // that it has changed, not what it says
+["_notifyDelegatePasscodeEntered", "passcodeEntryFieldDidAcceptEntry:"].some(sel => hook(LOCK, sel, (self, orig) => { guarded("learn", () => entered(self)); return orig(); }));
+hook(LOCK, "resetForFailedPasscode", (self, orig) => { orig(); guarded("refused", () => { learning++; if (sending) forget(); }); });
 hook(PAD, "setVisible:animated:", (self, orig, visible) => { orig(); safely("visible", () => { if (now && key(now.pad) === key(self)) { now.gone = !visible; if (now.seen >= 0) { cover(now); watch(now); } } }); });
-let asked = null, octave = null;
+let asked = null, octave = null, written = null;
 onPrefs(() => guarded("settings", () => {
+  if (pref("melody") !== written) { written = pref("melody"); read(); }
   const wanted = !!pref("try");
   if (wanted !== asked) { asked = wanted; if (wanted) startTry(); else if (trying) endTry(); }
   if (pref("octave") !== octave) { octave = pref("octave"); tune(); }
 }));
-onSwitch(value => guarded("switch", () => { on = !!value; if (!on) { if (trying) endTry(); if (now) leave(); } }));
+onSwitch(value => guarded("switch", () => { on = !!value; if (!on) { secret = null; learning++; if (trying) endTry(); if (now) leave(); } }));
 after(2, () => guarded("start", () => {
-  asked = !!pref("try"); octave = pref("octave");
+  asked = !!pref("try"); octave = pref("octave"); written = pref("melody");
+  read();
   log("PianoPad", VERSION, "ready on", device.model, "iOS", device.system, resident ? "" : "- jinsb is older than 2.4.0", cls(LOCK) ? "" : "- no number pad found");
   tune();
 }));

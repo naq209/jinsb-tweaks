@@ -12,7 +12,7 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-03-thử-nghiệm) | 0.3 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
-| [PianoPad](#pianopad-01-thử-nghiệm) | 0.1 | Nhập mật mã iPhone bằng phím đàn piano |
+| [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 
 Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
@@ -96,9 +96,9 @@ Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra nh�
 - **0.2**: giả lập người gọi; chuyển động mở và thu theo số đo của Dynamic Island; chữ và nút lớn dần ra từ tai thỏ.
 - **0.1**: bản đầu.
 
-## PianoPad 0.1 (thử nghiệm)
+## PianoPad 0.2 (thử nghiệm)
 
-Màn hình mật mã của iPhone thành một cây đàn piano. Mười phím trắng là mười số, nên mỗi mật mã có một giai điệu riêng.
+Màn hình mật mã của iPhone thành một cây đàn piano. Đàn có thể có mật khẩu riêng, là một giai điệu tối đa 30 nốt, không cần giống mật mã số.
 
 ![Mô phỏng PianoPad](images/pianopad.webp)
 
@@ -106,13 +106,32 @@ Màn hình mật mã của iPhone thành một cây đàn piano. Mười phím t
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Nốt | Đô | Rê | Mi | Fa | Sol | La | Si | Đô | Rê | Mi |
 
-- **Phím đen** chỉ phát tiếng, không nhập số: thêm vào cho bài hay hơn, hoặc để người đứng xem khó đoán.
+### Mật khẩu riêng cho đàn
+
+1. Trong cài đặt của tweak, ghi dãy số trên phím vào ô **Mật khẩu đàn**, từ 4 đến 30 nốt, ví dụ `5565 87`. Phím đen ghi thêm `#` sau phím trắng bên trái nó, ví dụ `1#`.
+2. Khoá máy rồi mở khoá bằng số một lần. Từ đó đàn mở được máy. Sau mỗi lần Inject lại cũng làm bước này.
+3. Gạt **Đánh thử** để tập trước: màn hình hiện dãy nốt vừa đánh và báo khi đúng mật khẩu.
+
+- **Đánh sai** thì hàng chấm rung, cứ đánh lại từ đầu, không tính là nhập sai mật mã iPhone. Sai 5 lần thì đàn nghỉ cho tới khi máy được mở bằng số hoặc Face ID.
+- **Quên** thì bấm nút tròn để dùng bàn phím số, mở khoá rồi vào cài đặt đổi.
+- **Đàn phải nhớ mật mã số**, vì iOS chỉ mở khoá khi nhận đúng mật mã đó. Tweak lấy nó lúc bạn mở khoá bằng số và chỉ giữ trong bộ nhớ của SpringBoard: không lưu ra file, không ghi vào Log, không gửi đi đâu. Nó bị xoá khi khởi động lại, khi bỏ mật khẩu đàn, khi tắt tweak, hoặc khi iOS báo mật mã đó sai.
+- **Độ an toàn**: mật khẩu đàn ngắn dễ đoán hơn mật mã số, và người đứng gần có thể nhớ giai điệu. Nên dùng từ 6 nốt trở lên. Mật khẩu đàn nằm trong cài đặt của jinsb dưới dạng chữ thường, nên ai dùng được máy lúc đang mở khoá thì xem và đổi được.
+
+### Không đặt mật khẩu đàn
+
+Mười phím trắng là mười số của mật mã iPhone, phím đen chỉ phát tiếng. Mỗi phím bấm đúng nút số của iOS nằm ẩn phía sau, iOS tự kiểm tra và tự đếm số lần sai. Ở chế độ này tweak không đọc mật mã.
+
+### Chung cho cả hai
+
 - **Nút tròn** bên dưới đổi qua lại giữa đàn và bàn phím số của iOS.
-- **Đánh thử** trong cài đặt của tweak: mở đàn ra chơi mà không cần khoá máy.
-- **Mật mã giữ nguyên.** Bàn phím số của iOS vẫn nằm đó, chỉ bị ẩn đi. Mỗi phím đàn bấm đúng nút số tương ứng, còn iOS tự kiểm tra và tự đếm số lần sai. Tweak không đọc, không lưu và không ghi gì về mật mã vào Log.
 - **Có lỗi** thì bàn phím số của iOS hiện lại.
-- **Tiếng đàn** theo âm lượng chuông và tắt khi gạt im lặng. Người đứng gần có thể đoán mật mã qua tiếng đàn, nên ở chỗ đông người hãy tắt tiếng.
+- **Tiếng đàn** theo âm lượng chuông và tắt khi gạt im lặng.
 - Sau khi khởi động lại máy chỉ có bàn phím số cho tới khi Inject lại. Đừng quên mật mã bằng số.
+
+### Thay đổi
+
+- **0.2**: mật khẩu riêng cho đàn; Đánh thử hiện dãy nốt vừa đánh.
+- **0.1**: bản đầu.
 
 ## Mã nguồn
 
