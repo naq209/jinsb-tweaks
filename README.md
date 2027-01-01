@@ -13,8 +13,9 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | [MilkyWay Fix](#milkyway-fix-06-thử-nghiệm) | 0.6 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
 | [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
+| [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
-Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
+Tất cả **chưa được thử kỹ trên máy thật**, chủ yếu mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
 ## MilkyWay Fix 0.6 (thử nghiệm)
 
@@ -141,6 +142,16 @@ Mười phím trắng là mười số của mật mã iPhone, phím đen chỉ 
 
 - **0.2**: mật khẩu riêng cho đàn; Đánh thử hiện dãy nốt vừa đánh.
 - **0.1**: bản đầu.
+
+## BadgeFix 0.1 (thử nghiệm)
+
+Sửa lỗi gặp trên iOS 27.0.1: bật rồi tắt Không làm phiền thì badge đỏ của một icon phóng to khoảng 100 lần, che kín màn hình cho tới khi bật lại Không làm phiền hoặc respring.
+
+iOS cho badge nở ra từ 1/100 cỡ thật khi hiện và thu về 1/100 khi ẩn. Nếu hiệu ứng thu nhỏ còn kẹt lại trên badge thì lần hiện sau bị nhân lên 100. BadgeFix gỡ phần bị kẹt đó, và đưa badge về đúng cỡ nếu nó đang bị phóng to. Badge bình thường không bị đụng tới.
+
+- Bật lên và Inject là dùng, không có gì để chỉnh.
+- Mỗi lần sửa, tab Log có dòng bắt đầu bằng `BadgeFix: a badge was`, ghi rõ thứ gì bị kẹt.
+- Chưa rõ vì sao hiệu ứng bị kẹt: có thể do iOS, có thể do một tweak khác.
 
 ## Mã nguồn
 

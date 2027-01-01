@@ -1,0 +1,12 @@
+{
+  "id": "vn.kingtuat.badgefix",
+  "name": "BadgeFix",
+  "version": "0.1",
+  "author": "King Tuất",
+  "section": "Home Screen",
+  "description": "Sửa lỗi badge đỏ trên icon phóng to che kín màn hình sau khi bật rồi tắt Không làm phiền. Không đổi gì ở badge bình thường.",
+  "prefs": [
+    { "kind": "note", "title": "Bật lên và Inject là dùng, không có gì để chỉnh. Nếu badge đang bị phóng to thì nó về đúng cỡ ngay, không cần respring." },
+    { "kind": "note", "title": "Mỗi lần sửa được một badge, tab Log có dòng bắt đầu bằng BadgeFix: a badge was." }
+  ]
+}
