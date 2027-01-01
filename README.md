@@ -11,7 +11,7 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-09-thử-nghiệm) | 0.9 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
-| [NotchCall](#notchcall-03-thử-nghiệm) | 0.3 | Tai thỏ nở ra khi có người gọi, cắm sạc, gạt im lặng, chỉnh âm lượng |
+| [NotchCall](#notchcall-04-thử-nghiệm) | 0.4 | Tai thỏ nở ra khi có cuộc gọi, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 | [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
@@ -76,7 +76,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
 - **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
-## NotchCall 0.3 (thử nghiệm)
+## NotchCall 0.4 (thử nghiệm)
 
 Tai thỏ nở ra khi có người gọi: tên người gọi, nút từ chối và nút nghe. Kiểu Dynamic Island, nhưng giữ hình tai thỏ.
 
@@ -99,12 +99,36 @@ Tai thỏ rộng ra hai bên vài giây rồi tự thu lại, mỗi mục tắt 
 
 Khi máy khoá, xoay ngang hoặc đang có cuộc gọi, iOS hiện như bình thường. Có người gọi đến đúng lúc đó thì cuộc gọi được ưu tiên.
 
+### Giữ ảnh trên tai thỏ
+
+![Mô phỏng giữ ảnh trên tai thỏ](images/notch-shelf.png)
+
+Ấn giữ một ảnh trong ứng dụng rồi kéo, hoặc kéo ảnh thu nhỏ vừa chụp màn hình: tai thỏ mở ra, thả ảnh vào là được giữ lại.
+
+| Muốn | Làm |
+| --- | --- |
+| Sao chép ảnh | Chạm bên trái tai thỏ |
+| Mở ảnh xuống, thu lại | Chạm bên phải |
+| Chỉnh to nhỏ | Kéo thanh ở mép dưới, hoặc chụm hai ngón |
+| Bỏ ảnh | Chạm thùng rác, hoặc vuốt lên khi đã thu lại |
+
+- Ứng dụng không cho kéo ảnh: sao chép ảnh hoặc chụp màn hình, tai thỏ hiện **Giữ ảnh**, chạm vào là giữ.
+- Giữ một ảnh, thả ảnh khác vào thì thay. Ảnh nằm trong bộ nhớ tạm, respring là mất.
+- Khi máy khoá hoặc xoay ngang thì ẩn đi.
+- Kéo thả cần jinsb 2.4.0 trở lên.
+
+### Mã OTP và nhắc rút sạc
+
+- **Mã OTP**: thông báo có mã thì tai thỏ hiện mã, chạm để chép. Chỉ hiện khi máy đang mở khoá; mã không được ghi vào Log.
+- **Nhắc rút sạc**: pin sạc tới mức đã chọn (mặc định 80%) thì kêu, rung và hiện trên tai thỏ. Chỉ nhắc, không tự ngắt sạc.
+
 ### Giả lập người gọi
 
 Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra như có người gọi thật. Chọn được tên, gọi bằng app nào, chờ bao lâu, đổ chuông bao lâu và có rung hay không. Gạt lại để dừng. Phần này không gọi cho ai; có cuộc gọi thật thì cuộc gọi thật được ưu tiên.
 
 ### Thay đổi
 
+- **0.4**: giữ ảnh kéo thả lên tai thỏ; mã OTP chạm để chép; nhắc rút sạc.
 - **0.3**: báo khi cắm sạc, gạt im lặng, chỉnh âm lượng.
 - **0.2**: giả lập người gọi; chuyển động mở và thu theo số đo của Dynamic Island; chữ và nút lớn dần ra từ tai thỏ.
 - **0.1**: bản đầu.

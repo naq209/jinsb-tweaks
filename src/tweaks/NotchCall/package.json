@@ -1,29 +1,201 @@
 {
   "id": "vn.kingtuat.notchcall",
   "name": "NotchCall",
-  "version": "0.3",
+  "version": "0.4",
   "author": "King Tuất",
   "section": "Status Bar",
   "only": "bar",
-  "description": "Tai thỏ nở ra khi có người gọi, với nút nghe và từ chối, và báo trạng thái khi cắm sạc, gạt im lặng, chỉnh âm lượng. Kiểu Dynamic Island nhưng giữ hình tai thỏ. Có phần giả lập người gọi để xem thử. Làm cho iPhone 13.",
+  "description": "Tai thỏ nở ra khi có người gọi, báo cắm sạc, im lặng, âm lượng. Kéo ảnh thả lên tai thỏ để giữ: chạm trái để chép, chạm phải để mở ảnh xuống và kéo chỉnh cỡ. Hiện mã OTP để chạm chép, nhắc rút sạc khi đủ phần trăm. Làm cho iPhone 13.",
   "prefs": [
-    { "key": "power", "title": "Báo khi cắm sạc", "kind": "switch", "default": true },
-    { "key": "silent", "title": "Báo khi gạt im lặng", "kind": "switch", "default": true },
-    { "key": "volume", "title": "Hiện âm lượng trên tai thỏ", "kind": "switch", "default": true },
-    { "key": "preview", "title": "Gọi thử: gạt để gọi, gạt lại để dừng", "kind": "switch", "default": false },
-    { "key": "fakeName", "title": "Tên người gọi", "kind": "text", "default": "Nguyễn Văn A" },
-    { "key": "fakeKind", "title": "Gọi bằng", "kind": "choice", "default": "Điện thoại", "options": ["Điện thoại", "FaceTime", "Zalo", "Messenger"] },
-    { "key": "fakeDelay", "title": "Chờ trước khi gọi (giây)", "kind": "slider", "default": 3, "min": 0, "max": 15, "step": 1 },
-    { "key": "fakeTime", "title": "Đổ chuông trong (giây)", "kind": "slider", "default": 15, "min": 5, "max": 40, "step": 5 },
-    { "key": "fakeBuzz", "title": "Rung khi gọi thử", "kind": "switch", "default": true },
-    { "key": "bounce", "title": "Độ nảy (%)", "kind": "slider", "default": 25, "min": 0, "max": 100, "step": 5 },
-    { "key": "height", "title": "Chiều cao khi nở", "kind": "slider", "default": 148, "min": 120, "max": 200, "step": 2 },
-    { "key": "margin", "title": "Cách mép màn hình", "kind": "slider", "default": 8, "min": 0, "max": 40, "step": 1 },
-    { "key": "notchWidth", "title": "Tai thỏ: rộng", "kind": "slider", "default": 162, "min": 140, "max": 220, "step": 1 },
-    { "key": "notchHeight", "title": "Tai thỏ: cao", "kind": "slider", "default": 33, "min": 26, "max": 40, "step": 1 },
-    { "kind": "note", "title": "Khi tai thỏ báo im lặng hoặc âm lượng, bảng của iOS cho việc đó được ẩn đi. Lúc máy khoá hoặc xoay ngang, iOS hiện như thường." },
-    { "kind": "note", "title": "Gọi thử chỉ là giả lập, không gọi cho ai. Gạt xong bạn có thể về màn hình chính hoặc mở app khác để chờ. Bấm nghe hay từ chối để xem nút có ăn không." },
-    { "kind": "note", "title": "Độ nảy 25% giống Dynamic Island khi bung thẻ lớn, 55% giống lúc viên nhỏ tách ra." },
-    { "kind": "note", "title": "Với cuộc gọi thật, cần để Cài đặt > Ứng dụng > Điện thoại > Cuộc gọi đến > Biểu ngữ. Vuốt tai thỏ lên để thu lại và dùng biểu ngữ gốc. Khi máy khoá hoặc xoay ngang, iOS tự hiện màn hình gọi như thường." }
+    {
+      "key": "power",
+      "title": "Báo khi cắm sạc",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "silent",
+      "title": "Báo khi gạt im lặng",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "volume",
+      "title": "Hiện âm lượng trên tai thỏ",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "shelf",
+      "title": "Giữ ảnh trên tai thỏ",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "shot",
+      "title": "Mời giữ ảnh vừa chụp màn hình",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "paste",
+      "title": "Mời giữ ảnh vừa sao chép",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "otp",
+      "title": "Hiện mã OTP, chạm để chép",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "tryCode",
+      "title": "Thử mã OTP: gạt để xem",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "full",
+      "title": "Nhắc rút sạc",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "limit",
+      "title": "Nhắc khi pin đạt (%)",
+      "kind": "slider",
+      "default": 80,
+      "min": 50,
+      "max": 100,
+      "step": 5
+    },
+    {
+      "key": "fullSound",
+      "title": "Kêu và rung khi nhắc rút sạc",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "preview",
+      "title": "Gọi thử: gạt để gọi, gạt lại để dừng",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "fakeName",
+      "title": "Tên người gọi",
+      "kind": "text",
+      "default": "Nguyễn Văn A"
+    },
+    {
+      "key": "fakeKind",
+      "title": "Gọi bằng",
+      "kind": "choice",
+      "default": "Điện thoại",
+      "options": [
+        "Điện thoại",
+        "FaceTime",
+        "Zalo",
+        "Messenger"
+      ]
+    },
+    {
+      "key": "fakeDelay",
+      "title": "Chờ trước khi gọi (giây)",
+      "kind": "slider",
+      "default": 3,
+      "min": 0,
+      "max": 15,
+      "step": 1
+    },
+    {
+      "key": "fakeTime",
+      "title": "Đổ chuông trong (giây)",
+      "kind": "slider",
+      "default": 15,
+      "min": 5,
+      "max": 40,
+      "step": 5
+    },
+    {
+      "key": "fakeBuzz",
+      "title": "Rung khi gọi thử",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "bounce",
+      "title": "Độ nảy (%)",
+      "kind": "slider",
+      "default": 25,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    {
+      "key": "height",
+      "title": "Chiều cao khi nở",
+      "kind": "slider",
+      "default": 148,
+      "min": 120,
+      "max": 200,
+      "step": 2
+    },
+    {
+      "key": "margin",
+      "title": "Cách mép màn hình",
+      "kind": "slider",
+      "default": 8,
+      "min": 0,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "key": "notchWidth",
+      "title": "Tai thỏ: rộng",
+      "kind": "slider",
+      "default": 162,
+      "min": 140,
+      "max": 220,
+      "step": 1
+    },
+    {
+      "key": "notchHeight",
+      "title": "Tai thỏ: cao",
+      "kind": "slider",
+      "default": 33,
+      "min": 26,
+      "max": 40,
+      "step": 1
+    },
+    {
+      "kind": "note",
+      "title": "Giữ ảnh: ấn giữ một ảnh rồi kéo, tai thỏ mở ra thì thả vào. Chạm bên trái để chép ảnh, bên phải để mở ảnh xuống. Kéo thanh ở mép dưới hoặc chụm hai ngón để chỉnh to nhỏ. Vuốt lên khi đã thu lại là bỏ ảnh. Tai thỏ giữ một ảnh, respring là mất."
+    },
+    {
+      "kind": "note",
+      "title": "Ứng dụng nào không cho kéo ảnh thì sao chép ảnh hoặc chụp màn hình, tai thỏ sẽ mời giữ, chạm một cái là xong."
+    },
+    {
+      "kind": "note",
+      "title": "Mã OTP chỉ hiện khi máy đang mở khoá và không ghi vào Log. Đừng đưa mã cho ai, kể cả người tự nhận là ngân hàng."
+    },
+    {
+      "kind": "note",
+      "title": "Khi tai thỏ báo im lặng hoặc âm lượng, bảng của iOS cho việc đó được ẩn đi. Lúc máy khoá hoặc xoay ngang, iOS hiện như thường."
+    },
+    {
+      "kind": "note",
+      "title": "Gọi thử chỉ là giả lập, không gọi cho ai. Gạt xong bạn có thể về màn hình chính hoặc mở app khác để chờ. Bấm nghe hay từ chối để xem nút có ăn không."
+    },
+    {
+      "kind": "note",
+      "title": "Độ nảy 25% giống Dynamic Island khi bung thẻ lớn, 55% giống lúc viên nhỏ tách ra."
+    },
+    {
+      "kind": "note",
+      "title": "Với cuộc gọi thật, cần để Cài đặt > Ứng dụng > Điện thoại > Cuộc gọi đến > Biểu ngữ. Vuốt tai thỏ lên để thu lại và dùng biểu ngữ gốc. Khi máy khoá hoặc xoay ngang, iOS tự hiện màn hình gọi như thường."
+    }
   ]
 }

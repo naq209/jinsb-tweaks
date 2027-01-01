@@ -9,7 +9,7 @@
 // GPL-3.0. How the window is made and how touches reach a script follow Edge Launcher by Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). The springs are those of the Dynamic Island when it opens to a card and
 // folds away, as agent-island measured them in the iPhone 17 simulator, iOS 27 (https://github.com/vihAan02/agent-island, MIT).
-const VERSION = "0.3";
+const VERSION = "0.4";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "notchcall.";   // takes our gestures; the object is never set up
 const SPRING = "animateWithSpringDuration:bounce:initialSpringVelocity:delay:options:animations:completion:";        // iOS 17 and later
 const SPRING_OLD = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
@@ -26,10 +26,12 @@ const rgb = (r, g, b) => cls("UIColor").call("colorWithRed:green:blue:alpha:", r
 const num = (key, other) => { const v = Number(pref(key)); return pref(key) !== null && Number.isFinite(v) ? v : other; };
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
-let on = true, ui = null, W = 0;
+let on = true, ui = null, W = 0, H = 844;
 let showing = null;                                           // { call, preview, since }
 let test = null;                                              // the pretended call, from the switch to its end: { rings }
 let state = null;                                             // { what, id }: what the phone is doing, shown for a moment
+let shelf = null;                                             // the picture that is kept: { image, seen, ratio, open, start }
+let drag = null;                                              // a picture is being dragged: { id, since, up, over, loading }
 let ignored = false;                                          // swiped away or answered: not again for this call
 let turn = 0, failed = "", job = null, ran = false, block = null, looked = false;
 
@@ -76,7 +78,37 @@ function fade(view, to, seconds, delay) {
 const opened = () => { const m = clamp(num("margin", 8), 0, 40); return { w: W - 2 * m, h: num("height", 148), r: 42, ear: Math.min(m, 22) }; };
 const closed = () => ({ w: num("notchWidth", 162), h: num("notchHeight", 33), r: 20, ear: 6 });
 const beside = () => { const m = clamp((W - num("notchWidth", 162)) / 2 - 90, 8, 40); return { w: W - 2 * m, h: num("notchHeight", 33) + 7, r: 20, ear: 6 }; };       // as long as the status bar, up to the round corners of the screen
+// With a picture the notch is a little wider, for what one taps on either side. Opened, it hangs down with the picture in it.
+const EAR = 36, FOOT = 30;
+const top = () => num("notchHeight", 33);
+const kept = () => ({ w: num("notchWidth", 162) + 2 * EAR, h: top() + 3, r: 18, ear: 6 });
+const zone = () => ({ w: beside().w, h: top() + 96, r: 34, ear: 12 });
+function limits() {                                           // how wide the picture can be
+  const most = Math.min(W - 36, H * 0.6 * shelf.ratio);
+  return [Math.min(most, Math.max(96, 84 * shelf.ratio)), most];
+}
+function hung() {
+  const w = shelf.w, h = w / shelf.ratio;
+  return { w: Math.max(kept().w, w + 20), h: top() + 7 + h + FOOT, r: 30, ear: 12 };
+}
+const resting = () => drag && drag.up ? zone() : shelf ? shelf.open ? hung() : kept() : closed();
+function layShelf(s) {                                        // in the panel as it is now
+  const y = kept().h / 2 - 1, out = kept().w / 2 - EAR / 2 - 3;    // always at the same place: what opens it also folds it
+  ui.copy.setCenter_([s.w / 2 - out, y]);
+  ui.hang.setCenter_([s.w / 2 + out, y]);
+  ui.reachL.setCenter_([(W - kept().w) / 2 + EAR / 2 - 8, 25]);
+  ui.reachR.setCenter_([(W + kept().w) / 2 - EAR / 2 + 8, 25]);
+  ui.zone.setFrame_([10, top() + 5, Math.max(20, s.w - 20), Math.max(10, s.h - top() - 15)]);
+  if (!shelf) return;
+  const h = shelf.w / shelf.ratio;
+  ui.photo.call("setBounds:", [0, 0, shelf.w, h]);
+  ui.photo.setCenter_([s.w / 2, top() + 7 + h / 2]);
+  ui.foot.setFrame_([0, s.h - FOOT - 4, s.w, FOOT + 4]);
+  ui.grip.setCenter_([s.w / 2, 20]);
+  ui.bin.setCenter_([24, 17]);
+}
 function shape(s) {
+  layShelf(s);
   const x = (W - s.w) / 2, k = s.w / ui.size[0];
   ui.panel.setFrame_([x, 0, s.w, s.h]);
   ui.panel.layer().setCornerRadius_(Math.min(s.r, s.h / 2));
@@ -130,7 +162,8 @@ function button(name, back, icon, title) {
 function build() {
   const scene = cls("UIApplication").sharedApplication().windowSceneManager().embeddedDisplayWindowScene();
   if (!scene) throw new Error("no window scene");
-  const size = scene.screen().bounds(), H = Math.max(size[2], size[3]);
+  const size = scene.screen().bounds();
+  H = Math.max(size[2], size[3]);
   W = Math.min(size[2], size[3]);
   const window = make("SBFTouchPassThroughWindow").call("initWithWindowScene:role:debugName:", scene, null, "NotchCall");
   window.setHidden_(true);
@@ -168,6 +201,8 @@ function build() {
     ui.decline = button("decline", rgb(255, 69, 58), "phone.down.fill", "Từ chối");
     ui.answer = button("answer", rgb(48, 209, 88), "phone.fill", "Trả lời");
     sides();
+    ui.content.setAlpha_(0);
+    furnish();
     gesture("UISwipeGestureRecognizer", "up", ui.panel).setDirection_(4);
     ui.haptic = make("UIImpactFeedbackGenerator").initWithStyle_(2);                  // heavy; only the pretended call uses it
   } catch (e) { ui = null; throw e; }
@@ -192,6 +227,9 @@ function sides() {                                            // what is written
   ui.charge.layer().setCornerRadius_(0);
   ui.cell.addSubview_(ui.charge);
   ui.pole = bar(1.6, 4.5, cls("UIColor").call("colorWithWhite:alpha:", 1, 0.5));
+  ui.mini = framed([ui.room - 28, -2, 28, 28], 6);              // a small picture
+  ui.mini.setHidden_(true);
+  ui.far.addSubview_(ui.mini);
   [ui.word, ui.sign].forEach(v => ui.near.addSubview_(v));
   [ui.value, ui.track, ui.cell, ui.pole].forEach(v => ui.far.addSubview_(v));
   ui.track.setCenter_([ui.room - ui.track.bounds()[2] / 2, 12]);
@@ -249,7 +287,8 @@ function grow(next, who) {
   arrange();
   write(who);
   [ui.decline, ui.answer].forEach(b => b.setAlpha_(1));
-  if (!wide) shape(closed());
+  if (!wide && ui.window.isHidden()) shape(closed());
+  dress();
   ui.content.setAlpha_(0);
   ui.window.setHidden_(false);
   // One turn of the run loop later: first the small shape has to be there.
@@ -262,22 +301,29 @@ function grow(next, who) {
 function shrink() {
   if (!showing) return;
   showing = null;
-  const id = ++turn;
+  ++turn;
   fade(ui.content, 0, 0.15, 0);
-  spring(CLOSES, CLOSES_DAMPING, () => shape(closed()));
-  after(0.65, () => { if (id === turn) ui.window.setHidden_(true); });
+  settle();
 }
-function gone() { showing = null; state = null; turn++; if (ui) { ui.window.setHidden_(true); [ui.near, ui.far].forEach(v => v.setAlpha_(0)); } }
+function settle(response, damping) {                          // back to what rests there, if anything does
+  const id = turn;
+  dress();
+  spring(response || CLOSES, damping || CLOSES_DAMPING, () => shape(resting()));
+  if (!shelf && !(drag && drag.up)) after(0.65, () => guarded("rest", () => { if (id === turn && !showing && !state && !shelf && !(drag && drag.up)) ui.window.setHidden_(true); }));
+}
+function gone() { showing = null; state = null; turn++; if (drag) drag.up = false; if (ui) { ui.window.setHidden_(true); [ui.near, ui.far].forEach(v => v.setAlpha_(0)); } }
 
 // ---- what the phone is doing ----
 // For a moment the notch is as long as the status bar. True if it shows it; otherwise iOS does, as always.
-function tell(what, seconds, fill) {
-  if (!on || showing || (test && test.rings) || covered()) return false;
+function tell(what, seconds, fill, tapped) {                  // tapped: what a tap on it does
+  if (!on || showing || (test && test.rings) || (drag && drag.up) || (shelf && shelf.open) || covered()) return false;
   if (!ui) build();
   const fresh = !state, id = ++turn, other = !fresh && state.what !== what;
-  state = { what, id };
+  state = { what, id, tapped: tapped || null };
+  ui.cover.setHidden_(!tapped);
   if (fresh) {
-    shape(closed());
+    if (ui.window.isHidden()) shape(closed());
+    dress();
     [ui.near, ui.far].forEach(v => v.setAlpha_(0));
     ui.content.setAlpha_(0);
     ui.window.setHidden_(false);
@@ -294,10 +340,10 @@ function tell(what, seconds, fill) {
 }
 function fold() {
   state = null;
-  const id = ++turn;
+  ++turn;
+  ui.cover.setHidden_(true);
   [ui.near, ui.far].forEach(v => fade(v, 0, 0.14, 0));
-  spring(CLOSES, CLOSES_DAMPING, () => shape(closed()));
-  after(0.65, () => { if (id === turn && !showing && !state) ui.window.setHidden_(true); });
+  settle();
 }
 const glyphs = new Map();
 function glyph(name) {
@@ -311,6 +357,8 @@ function fillIn(o) {                                          // { word | sign, 
   if (o.sign) { ui.sign.setImage_(glyph(o.sign)); ui.sign.setTintColor_(o.tint || color("whiteColor")); }
   ui.value.setText_(o.value || "");
   ui.value.setTextColor_(o.tint || color("whiteColor"));
+  ui.mini.setHidden_(!o.picture);
+  if (o.picture) ui.mini.setImage_(o.picture);
   const cell = o.charge !== undefined;
   ui.value.setFrame_([0, 2, ui.room - (cell ? 33 : 0), 20]);
   ui.track.setHidden_(o.level === undefined);
@@ -344,8 +392,34 @@ function battery() {
   if (plugged === null) d.setBatteryMonitoringEnabled_(true);
   const how = Number(d.batteryState()), now = how === 2 || how === 3;                   // 1 on battery, 2 charging, 3 full
   if (!how) return;
-  if (plugged === false && now && pref("power")) charging(clamp(Math.round(Number(d.batteryLevel()) * 100), 0, 100), how === 3);
+  const percent = clamp(Math.round(Number(d.batteryLevel()) * 100), 0, 100);
+  if (plugged === false && now && pref("power")) charging(percent, how === 3);
+  enough(now, percent);
   plugged = now;
+}
+// The iPhone 13 has no limit of its own for charging: once it has reached the one that is set here, the notch says so. One that
+// was above it already when it was plugged in is left in peace.
+let level = null, late = 0;                                   // as it was when it was last looked at; locked: to be said after
+function enough(now, percent) {
+  const limit = clamp(num("limit", 80), 50, 100), before = level;
+  level = now ? percent : null;
+  if (!now) { late = 0; return; }
+  if (!pref("full")) return;
+  if (before !== null && before < limit && percent >= limit) {
+    log("NotchCall: charged to", percent + "%");
+    late = limit;
+    if (pref("fullSound")) guarded("sound", alarm);
+  }
+  if (late && tell("full", 9, () => fillIn({ word: "Rút sạc", tint: GREEN(), value: percent + "%", charge: percent }), () => fold())) { late = 0; [0.1, 0.3, 0.5].forEach(t => after(t, () => guarded("sound", () => ui.haptic.impactOccurred()))); }
+}
+function alarm() {                                            // a sound of iOS, and the vibration by itself for a silent phone
+  const play = id => {
+    try { if (cls("SBUISound")) return void cls("SBSoundController").sharedInstance().call("playSoundWithDefaultEnvironment:", make("SBUISound").call("initWithSystemSoundID:behavior:vibrationPattern:", id, 0, null)); } catch (e) { log("NotchCall: sound:", String(e)); }
+    const d = cls("UIDevice").currentDevice();
+    if (has(d, "_playSystemSound:")) d.call("_playSystemSound:", id);
+  };
+  play(1007);
+  [0.05, 0.9].forEach(t => after(t, () => guarded("sound", () => play(4095))));
 }
 
 // ---- the phone ----
@@ -373,6 +447,7 @@ function covered() {                                          // locked, or on i
 function look() {
   if (!on) return;
   battery();
+  guarded("shelf", tend);
   const call = ringing();
   if (test || (showing && showing.preview)) {                 // a real call comes before the pretended one
     if (!call) return;
@@ -396,7 +471,12 @@ function report() {
 }
 function press(name) {
   const now = showing;
-  if (!now) { if (state && name === "up") fold(); return; }
+  if (!now) {
+    if (name === "tap") { if (state && state.tapped) state.tapped(); return; }
+    if (state) { if (name === "up") fold(); return; }
+    return reach(name);
+  }
+  if (!["up", "answer", "decline"].includes(name)) return;
   if (now.preview) return pretend(now, name);
   ignored = true;
   shrink();                                                   // whatever comes now, iOS's banner is free again
@@ -448,12 +528,329 @@ function pretend(now, name) {                                 // a button of the
   after(0.9, () => { if (showing === now) shrink(); });
 }
 
+// ---- a picture that is kept in the notch ----
+// Dragged up to it, or taken with a tap just after a screenshot or after one has copied a picture. A tap on the left copies it, a
+// tap on the right lets the notch hang down with the picture in it, and its lower edge, or two fingers, make that larger or smaller.
+function framed(frame, radius) {
+  const v = make("UIImageView").initWithFrame_(frame);
+  v.setContentMode_(2);                                       // fills its frame
+  v.setClipsToBounds_(true);
+  v.layer().setCornerRadius_(radius);
+  return v;
+}
+function touchable(v) {                                       // reacts to touches where nothing is drawn, too
+  v.setUserInteractionEnabled_(true);
+  if (has(v.layer(), "setHitTestsAsOpaque:")) v.layer().setHitTestsAsOpaque_(true);
+  return v;
+}
+function furnish() {
+  const plain = (x, y, w, h) => make("UIView").initWithFrame_([x, y, w, h]);
+  const side = (name, title) => { const v = touchable(plain(0, 0, EAR + 10, 44)); v.setAlpha_(0); v.setIsAccessibilityElement_(true); v.setAccessibilityLabel_(title); v.setAccessibilityTraits_(1); ui.panel.addSubview_(v); gesture("UITapGestureRecognizer", name, v); return v; };
+  ui.photo = framed([0, 0, 100, 100], 14);
+  ui.photo.setAlpha_(0);
+  ui.panel.addSubview_(ui.photo);
+  const wider = name => { const v = touchable(plain(0, 0, EAR + 24, 50)); v.setHidden_(true); ui.window.insertSubview_atIndex_(v, 0); gesture("UITapGestureRecognizer", name, v); return v; };
+  ui.reachL = wider("copy");                                  // larger places for a finger: the notch cuts off what lies outside of it
+  ui.reachR = wider("hang");
+  ui.copy = side("copy", "Sao chép ảnh");
+  ui.hang = side("hang", "Mở hoặc thu ảnh");
+  ui.copySign = make("UIImageView").initWithFrame_([0, 0, EAR + 10, 44]);
+  ui.copySign.setContentMode_(4);
+  ui.copySign.setTintColor_(color("whiteColor"));
+  ui.copySign.setImage_(glyph("doc.on.doc"));
+  ui.copy.addSubview_(ui.copySign);
+  ui.small = framed([(EAR + 10 - 26) / 2, 9, 26, 26], 7);
+  ui.hang.addSubview_(ui.small);
+  ui.less = make("UIImageView").initWithFrame_([0, 0, EAR + 10, 44]);
+  ui.less.setContentMode_(4);
+  ui.less.setTintColor_(color("whiteColor"));
+  ui.less.setImage_(glyph("chevron.up"));
+  ui.less.setAlpha_(0);
+  ui.hang.addSubview_(ui.less);
+  // below the picture: what it is pulled by, and the bin
+  ui.foot = touchable(plain(0, 0, 100, FOOT + 4));
+  ui.foot.setAlpha_(0);
+  ui.panel.addSubview_(ui.foot);
+  ui.grip = plain(0, 0, 44, 5);
+  ui.grip.setBackgroundColor_(cls("UIColor").call("colorWithWhite:alpha:", 1, 0.45));
+  ui.grip.layer().setCornerRadius_(2.5);
+  ui.grip.setUserInteractionEnabled_(false);
+  ui.foot.addSubview_(ui.grip);
+  gesture("UIPanGestureRecognizer", "pull", ui.foot);
+  ui.bin = touchable(make("UIImageView").initWithFrame_([0, 0, 44, FOOT + 4]));
+  ui.bin.setContentMode_(4);
+  ui.bin.setTintColor_(rgb(174, 174, 178));
+  ui.bin.setImage_(glyph("trash"));
+  ui.bin.setIsAccessibilityElement_(true);
+  ui.bin.setAccessibilityLabel_("Bỏ ảnh");
+  ui.foot.addSubview_(ui.bin);
+  gesture("UITapGestureRecognizer", "bin", ui.bin);
+  gesture("UIPinchGestureRecognizer", "pinch", ui.panel);
+  // where a picture is dropped
+  ui.zone = plain(0, 0, 100, 60);
+  ui.zone.setBackgroundColor_(cls("UIColor").call("colorWithWhite:alpha:", 1, 0.1));
+  ui.zone.layer().setCornerRadius_(24);
+  ui.zone.layer().setCornerCurve_("continuous");
+  ui.zone.layer().setBorderWidth_(1.5);
+  ui.zone.layer().setBorderColor_(cls("UIColor").call("colorWithWhite:alpha:", 1, 0.3).CGColor());
+  ui.zone.setAlpha_(0);
+  ui.zone.setUserInteractionEnabled_(false);
+  ui.panel.addSubview_(ui.zone);
+  ui.say = label(16, 0.3, color("whiteColor"));
+  ui.say.setTextAlignment_(1);
+  ui.say.setAutoresizingMask_(18);
+  ui.say.setFrame_([8, 0, 84, 60]);
+  ui.zone.addSubview_(ui.say);
+  // over all while something can be tapped as a whole
+  ui.cover = touchable(plain(0, 0, 10, 10));
+  ui.cover.setAutoresizingMask_(18);
+  const size = ui.panel.bounds();
+  ui.cover.setFrame_([0, 0, size[2], size[3]]);
+  ui.cover.setHidden_(true);
+  ui.panel.addSubview_(ui.cover);
+  gesture("UITapGestureRecognizer", "tap", ui.cover);
+  guarded("drop", receive);
+}
+function dress() {                                            // which of its parts are seen now
+  const rests = !showing && !state, zoned = rests && !!(drag && drag.up), there = rests && !zoned && !!shelf, open = there && shelf.open;
+  const see = (v, yes, delay) => fade(v, yes ? 1 : 0, yes ? 0.2 : 0.12, yes ? delay || 0.06 : 0);
+  see(ui.zone, zoned, 0.1);
+  see(ui.copy, there); see(ui.hang, there);
+  [ui.reachL, ui.reachR].forEach(v => v.setHidden_(!there));
+  see(ui.photo, open, 0.08); see(ui.foot, open, 0.14);
+  see(ui.small, !open); see(ui.less, open);
+  const layer = ui.window.layer();
+  if (has(layer, "setDisableUpdateMask:")) layer.setDisableUpdateMask_((there && !open) || (state && state.what === "picture") ? 0x12 : 0);      // not on a screenshot: there is no notch on one
+}
+function keep(image, from) {
+  const [w, h] = image.size(), dots = Math.max(w, h) * (Number(ask(image, "scale")) || 1);
+  if (!(w > 0 && h > 0)) throw new Error("an empty picture");
+  // A photo of the camera is kept as it is, but shown smaller: SpringBoard has little room
+  const k = 1600 / dots, less = dots > 2600 && has(image, "imageByPreparingThumbnailOfSize:") ? image.imageByPreparingThumbnailOfSize_([w * k, h * k]) : null;
+  const was = shelf;
+  shelf = { image, seen: less || image, ratio: clamp(w / h, 0.2, 6), open: !!(was && was.open), part: was ? was.part : 0.5, start: null };
+  const [low, high] = limits();
+  shelf.w = low + (high - low) * shelf.part;
+  [ui.photo, ui.small].forEach(v => v.setImage_(shelf.seen));
+  log("NotchCall: a picture is kept (" + from + "),", Math.round(w) + " x " + Math.round(h));
+  ui.haptic.impactOccurred();
+  rise();
+}
+function rise() {                                             // it comes out of the notch
+  state = null;
+  ++turn;
+  ui.cover.setHidden_(true);
+  [ui.near, ui.far].forEach(v => fade(v, 0, 0.1, 0));
+  if (ui.window.isHidden()) { shape(closed()); ui.window.setHidden_(false); after(0.03, () => guarded("shelf", () => { if (!showing && !state) settle(0.45, 0.62); })); } else settle(0.45, 0.62);
+}
+function tend() {                                             // twice a second: nothing of it on the Lock Screen, or on a screen that lies on its side
+  if (drag && !drag.loading && Date.now() - drag.since > 1500) {       // in case its end was not told
+    const m = cls("UIDraggingSystemMonitor"), all = has(m, "sharedInstance") ? ask(m.sharedInstance(), "sessions") : null;
+    if (all && has(all, "count") && Number(all.count()) === 0) dragEnds(drag);
+  }
+  if (code) offerCode();
+  if (!shelf || showing || state || !ui || (drag && drag.up)) return;
+  const out = covered(), hidden = ui.window.isHidden();
+  if (out && !hidden) { ++turn; ui.window.setHidden_(true); } else if (!out && hidden) rise();
+}
+const board = () => cls("UIPasteboard").generalPasteboard();
+function reach(name) {                                        // a tap on one of its parts
+  if (!shelf || (drag && drag.up)) return;
+  if (name === "copy") {
+    board().setImage_(shelf.image);
+    copied = Number(board().changeCount());
+    ui.haptic.impactOccurred();
+    ui.copySign.setImage_(glyph("checkmark"));
+    ui.copySign.setTintColor_(GREEN());
+    after(1.3, () => guarded("shelf", () => { ui.copySign.setImage_(glyph("doc.on.doc")); ui.copySign.setTintColor_(color("whiteColor")); }));
+  } else if (name === "hang" || (name === "up" && shelf.open)) {
+    shelf.open = name === "hang" && !shelf.open;
+    ++turn;
+    settle(shelf.open ? OPENS : 0, shelf.open ? opensDamping() : 0);
+  } else if (name === "bin" || name === "up") {
+    shelf = null;
+    ++turn;
+    settle();
+  }
+}
+function stretch(how, recognizer, at) {                       // 1 begins, 2 goes on, 3 ends
+  if (!shelf || !shelf.open || showing || (drag && drag.up)) return;
+  const [low, high] = limits();
+  if (at === 1) shelf.start = shelf.w;
+  if (shelf.start === null) return;
+  let w = how === "pinch" ? shelf.start * Number(recognizer.call("scale")) : (shelf.start / shelf.ratio + recognizer.call("translationInView:", ui.window)[1]) * shelf.ratio;
+  const folds = how === "pull" && w < low * 0.72;
+  if (at <= 2) {
+    w = w < low ? low - (low - w) * 0.35 : w > high ? high + Math.min(14, (w - high) * 0.15) : w;       // it gives way a little at its ends
+    shelf.w = w;
+    return shape(hung());
+  }
+  shelf.start = null;
+  shelf.w = clamp(w, low, high);
+  if (high > low && !folds) shelf.part = (shelf.w - low) / (high - low);
+  if (folds) { shelf.open = false; shelf.w = low + (high - low) * shelf.part; }
+  ++turn;
+  settle(0.38, 0.82);
+}
+
+// ---- dragging ----
+// iOS tells SpringBoard of each drag that an app starts. Icons of the Home Screen are dragged by SpringBoard itself: not for us.
+const own = () => Number(cls("NSProcessInfo").processInfo().processIdentifier());
+function dragBegins(session) {
+  if (!on || !pref("shelf") || !ui || !ui.drop) return;
+  const info = ask(session, "info"), from = info ? Number(ask(info, "processIdentifier")) : 0;
+  if (from === own()) return;
+  const mine = drag = { since: Date.now(), up: false, over: false, loading: false };
+  after(0.12, () => guarded("drop", () => {
+    if (drag !== mine || showing || covered()) return;
+    mine.up = true;
+    state = null;
+    ++turn;
+    ui.cover.setHidden_(true);
+    [ui.near, ui.far].forEach(v => v.setAlpha_(0));
+    hint(shelf ? "Thả vào đây để thay ảnh" : "Thả ảnh vào đây", false);
+    if (ui.window.isHidden()) { shape(closed()); ui.window.setHidden_(false); }
+    after(0.03, () => guarded("drop", () => { if (drag === mine && !showing) settle(OPENS, opensDamping()); }));
+  }));
+}
+function dragEnds(was) {
+  if (!was || was !== drag || was.loading) return;
+  drag = null;
+  if (was.up && !showing && !state) { ++turn; settle(); }
+}
+function hint(text, over) {
+  ui.say.setText_(text);
+  spring(0.3, 0.7, () => { ui.zone.setBackgroundColor_(cls("UIColor").call("colorWithWhite:alpha:", 1, over ? 0.26 : 0.1)); ui.zone.setTransform_(over ? [1.02, 0, 0, 1.02, 0, 0] : [1, 0, 0, 1, 0, 0]); });
+}
+// A block that is told one object. jinsb's callback() is told nothing, but it is made by the same tool.
+function told(fn) {
+  const tools = typeof callback === "function" && typeof __jinsb === "object" && __jinsb ? __jinsb.tools : null;
+  if (!tools || !tools.block || !tools.wrap) return null;
+  const Pointer = callback(() => { }).constructor;
+  return new Pointer(tools.block(v => { guarded("drop", () => fn(tools.wrap(v))); return undefined; }, "@").p);
+}
+function receive() {                                          // iOS asks an object of ours about what is dragged over the notch
+  if (typeof newClass !== "function" || !cls("UIDropInteraction") || !told(() => { })) return log("NotchCall: pictures cannot be dropped here, jinsb 2.4.0 or later is needed");
+  const copy = make("UIDropProposal").initWithDropOperation_(2), picture = cls("UIImage"), two = t => t + "32@0:8@16@24";
+  const can = session => !!(drag && drag.up && !drag.loading && session && session.canLoadObjectsOfClass_(picture));
+  const Drop = newClass("NotchCallDrop", "NSObject", {
+    "dropInteraction:canHandleSession:": [two("B"), (self, orig, i, session) => { let yes = false; guarded("drop", () => { yes = can(session); }); return yes; }],
+    "dropInteraction:sessionDidEnter:": [two("v"), () => { guarded("drop", () => { if (drag && drag.up) { drag.over = true; hint("Thả tay để giữ ảnh", true); ui.haptic.impactOccurred(); } }); }],
+    "dropInteraction:sessionDidUpdate:": [two("@"), () => copy],
+    "dropInteraction:sessionDidExit:": [two("v"), () => { guarded("drop", () => { if (drag && drag.up && !drag.loading) { drag.over = false; hint(shelf ? "Thả vào đây để thay ảnh" : "Thả ảnh vào đây", false); } }); }],
+    "dropInteraction:performDrop:": [two("v"), (self, orig, i, session) => { guarded("drop", () => dropped(session)); }],
+  });
+  ui.taker = Drop.alloc().init();
+  ui.drop = make("UIDropInteraction").initWithDelegate_(ui.taker);
+  ui.panel.addInteraction_(ui.drop);
+}
+function dropped(session) {
+  const mine = drag;
+  if (!mine) return;
+  mine.loading = true;
+  hint("Đang lấy ảnh…", true);
+  const end = (image, why) => {
+    if (drag !== mine) return;
+    drag = null;
+    if (image) return keep(image, "dropped");
+    log("NotchCall: no picture came:", why);
+    if (!showing && !state) { ++turn; settle(); }
+  };
+  session.call("loadObjectsOfClass:completion:", cls("UIImage"), told(list => end(Array.isArray(list) ? list[0] : null, "nothing in it")));
+  after(25, () => guarded("drop", () => end(null, "it took too long")));
+}
+hook("SBDraggingSystemManager", "dragSessionDidBegin:", (self, orig, session) => { orig(); guarded("drop", () => { if (session) dragBegins(session); }); });
+hook("SBDraggingSystemManager", "dragSessionDidEnd:", (self, orig) => { orig(); const was = drag; if (was) after(0.1, () => guarded("drop", () => dragEnds(was))); });
+
+// ---- a picture one could want to keep ----
+function offer(picture, fetch, from) {
+  return tell("picture", 6, () => fillIn({ word: "Giữ ảnh", picture }), () => { fold(); fetch(image => keep(image, from)); });
+}
+let shot = null;
+hook("SSMainScreenSnapshotter", "takeScreenshot", (self, orig) => {
+  const taken = orig();
+  guarded("screenshot", () => { if (on && pref("shelf") && pref("shot") && taken) shot = has(taken, "CGImage") ? taken : ask(taken, "image"); });
+  return taken;
+});
+hook("SpringBoard", "screenCapturer:didCaptureScreenshotsOfScreens:", (self, orig) => {
+  orig();
+  guarded("screenshot", () => {
+    const image = shot;
+    shot = null;
+    if (image) after(0.7, () => guarded("screenshot", () => offer(image, use => use(image), "screenshot")));
+  });
+});
+// What was copied is read only after the tap, and beside SpringBoard's main thread: the app that copied it may take its time, and
+// iOS may ask whether that is allowed.
+let copied = -1, queue = null;
+function pasted() {
+  if (!on || !pref("shelf") || !pref("paste") || !ui || showing) return;
+  const pb = board(), now = Number(pb.changeCount());
+  if (now === copied) return;
+  const first = copied === -1;
+  copied = now;
+  if (first || !ask(pb, "hasImages")) return;
+  offer(null, use => {
+    if (!queue) queue = make("NSOperationQueue").init();
+    const op = make("NSInvocationOperation").call("initWithTarget:selector:object:", board(), "image", null), since = Date.now();
+    queue.addOperation_(op);
+    const wait = () => after(0.2, () => guarded("paste", () => { if (!op.isFinished()) { if (Date.now() - since < 60000) wait(); return; } const image = op.result(); if (image) use(image); else log("NotchCall: the copied picture did not come"); }));
+    wait();
+  }, "copied");
+}
+guarded("paste", () => { copied = Number(board().changeCount()); if (typeof onPost === "function") onPost("com.apple.pasteboard.notify.changed", () => after(0.3, () => guarded("paste", pasted))); });
+
+// ---- codes ----
+// A code that comes with a notification, from whatever app: shown for a while, and a tap copies it. It is never written to the log.
+let code = null;                                              // { text, at }
+const SURE = /\botp\b|(mã|ma) (xác|xac) (thực|thuc|nhận|nhan|minh)|(mã|ma) (kích|kich) (hoạt|hoat)|(mã|ma) (bảo|bao) (mật|mat)|(mã|ma) (đăng|dang) (nhập|nhap|ký|ky)|(mật|mat) (khẩu|khau) (dùng|dung) (một|mot|1) (lần|lan)|verification|verify|one[- ]?time|pass ?code|(security|login|sign[- ]?in|confirmation|authentication|authorization|access) code|2fa/;
+const MAYBE = /(?<!\p{L})(mã|ma|code|pin)(?!\p{L})/u, SALE = /giảm|giam |ưu đãi|uu dai|voucher|khuyến m|khuyen m|coupon|% off|discount|đơn hàng|don hang|vận đơn|van don|tracking|order/;
+function codeIn(said) {
+  const text = said.normalize("NFC"), low = text.toLowerCase(), sure = low.match(SURE), word = sure || (SALE.test(low) ? null : low.match(MAYBE));
+  if (!word) return null;
+  let best = null;
+  for (const m of low.matchAll(/(?<!\d|\d[.,:\/-]|[*#+]|\p{L})(\d{3}[ -]\d{3}|\d{4,8})(?!\d|[.,:\/-]\d|\*| ?(?:đ|d|vnd|vnđ|%|k|usd|\$|phút|phut|giây|giay|phut|minutes?|min|seconds?)(?!\p{L}))/gu)) {
+    const digits = m[1].replace(/\D/g, ""), before = low.slice(Math.max(0, m.index - 26), m.index), at = m.index - word.index;
+    if (/^(1900|1800)/.test(digits) && digits.length >= 6) continue;                    // a hotline
+    if (/(stk|tk|tài khoản|tai khoan|số thẻ|so the|hotline|tổng đài|tong dai|gọi|goi|call|liên hệ|lien he|lh|sđt|sdt|đơn hàng|don hang|order|số gd|so gd|ref|năm|nam|year|đuôi|duoi|ending(?: in)?|cuối|cuoi)[ :.#]*$/.test(before)) continue;
+    const far = (at >= 0 ? at : 60 - at) + (/^(19|20)\d\d$/.test(digits) ? 80 : 0) + (/(là|la|is|:|code|mã|ma|otp)[ :"'‘“]*$/.test(before) ? -40 : 0);
+    if (!best || far < best.far) best = { digits, far };
+  }
+  return best && best.far < (sure ? 200 : 60) ? best.digits : null;
+}
+const plainText = (obj, sel) => { const v = ask(obj, sel); return v === null ? "" : String(typeof v === "string" ? v : ask(v, "string") || ""); };
+function heard(request) {
+  if (!on || !pref("otp")) return;
+  const said = request.content(), when = ask(request, "timestamp");
+  if (!said || (Object.prototype.toString.call(when) === "[object Date]" && Date.now() - when.getTime() > 90000)) return;
+  const text = codeIn(["title", "subtitle", "message", "attributedMessage"].map(sel => plainText(said, sel)).filter(t => t).join("\n"));
+  if (!text || (code && code.text === text)) return;
+  code = { text, at: Date.now() };
+  log("NotchCall: a code of", text.length, "digits");
+  after(0.4, () => guarded("code", () => { if (code) offerCode(); }));
+}
+function offerCode() {                                        // not on the Lock Screen: then right after
+  const mine = code;
+  if (Date.now() - mine.at > 120000) { code = null; return; }
+  if (state) return;
+  const spaced = mine.text.length === 6 ? mine.text.slice(0, 3) + " " + mine.text.slice(3) : mine.text;
+  if (!tell("code", 14, () => fillIn({ word: "Chép mã", value: spaced }), () => {
+    board().setString_(mine.text);
+    copied = Number(board().changeCount());
+    ui.haptic.impactOccurred();
+    tell("code", 1.6, () => fillIn({ word: "Đã chép", tint: GREEN(), value: spaced }));
+  })) return;
+  code = null;
+}
+[["NCNotificationDispatcher", "postNotificationWithRequest:"], ["SBNotificationBannerDestination", "postNotificationRequest:"]].find(([c, sel]) => hook(c, sel, (self, orig, request) => { orig(); guarded("code", () => { if (request) heard(request); }); }));
+
 // ---- what iOS and jinsb tell ----
 function guarded(what, fn) {                                  // an error is written down once, and nothing of ours stays on the screen
   try { fn(); } catch (e) {
     const text = what + ": " + e;
     if (failed !== text) { failed = text; log("NotchCall:", text); }
     test = null;
+    if (what === "shelf" || what === "drop") { shelf = null; drag = null; }
     try { gone(); } catch (e2) { }
   }
 }
@@ -461,7 +858,10 @@ hook(TARGET, ACTION, (self, orig, recognizer) => {
   let name = "";
   try { name = recognizer ? String(recognizer.name()) : ""; } catch (e) { }
   if (!name.startsWith(NAME)) return orig();
-  guarded("touch", () => { if (recognizer.call("state") === 3) press(name.slice(NAME.length)); });
+  guarded("touch", () => {
+    const what = name.slice(NAME.length), at = Number(recognizer.call("state"));
+    if (what === "pull" || what === "pinch") stretch(what, recognizer, at); else if (at === 3) press(what);
+  });
 });
 // The panels of iOS for the same: only where the notch does not show it.
 const WHY = "_isHUDDisplayableWithReason:";
@@ -478,20 +878,25 @@ hook("SBRingerControl", "ringerHUDViewControllerWantsToBePresented:", (self, ori
   });
   if (!ours) orig();
 });
-let wanted = pref("preview");
+let wanted = pref("preview"), wantedCode = pref("tryCode");
 onPrefs(() => guarded("settings", () => {
   const now = pref("preview"), flipped = now !== wanted;
   wanted = now;
   if (flipped && on) return test ? endTest() : startTest();   // each flip of the switch, whichever way: it starts, or it stops
+  const tried = pref("tryCode");
+  if (tried !== wantedCode) { wantedCode = tried; if (on) { code = { text: "482913", at: Date.now() }; offerCode(); } return; }
+  if (!pref("shelf") && shelf) { shelf = null; if (ui && !showing && !state) { ++turn; settle(); } return; }
   if (ui && state) return fold();
+  if (ui && shelf && !showing) return settle();
   if (!showing || !ui) return;                                // what is moved while the notch is open shows at once
   arrange();
   if (showing.preview && !showing.pressed) write(pretended());
   spring(0.3, 1, () => shape(opened()));
 }));
-onSwitch(value => { on = !!value; if (!on) { test = null; guarded("switch", gone); } });
+onSwitch(value => { on = !!value; if (!on) { test = null; drag = null; shelf = null; code = null; guarded("switch", gone); } });
 after(1.5, () => guarded("start", () => {
   build();
   if (!has(center(), "incomingCall")) log("NotchCall: this iOS has no incomingCall, calls are not seen");
   every(0.5, () => guarded("look", look));
+  guarded("drag", () => { const m = cls("SBDraggingSystemManager"); if (has(m, "sharedInstance")) m.sharedInstance(); });
 }));
