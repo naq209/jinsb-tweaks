@@ -12,8 +12,9 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-02-thử-nghiệm) | 0.2 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS |
 | [NotchCall](#notchcall-02-thử-nghiệm) | 0.2 | Tai thỏ nở ra khi có người gọi |
+| [PianoPad](#pianopad-01-thử-nghiệm) | 0.1 | Nhập mật mã iPhone bằng phím đàn piano |
 
-Cả hai **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
+Tất cả **chưa được thử trên máy thật**, mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
 ## MilkyWay Fix 0.2 (thử nghiệm)
 
@@ -62,6 +63,24 @@ Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra nh�
 - **0.2**: giả lập người gọi; chuyển động mở và thu theo số đo của Dynamic Island; chữ và nút lớn dần ra từ tai thỏ.
 - **0.1**: bản đầu.
 
+## PianoPad 0.1 (thử nghiệm)
+
+Màn hình mật mã của iPhone thành một cây đàn piano. Mười phím trắng là mười số, nên mỗi mật mã có một giai điệu riêng.
+
+![Mô phỏng PianoPad](images/pianopad.webp)
+
+| Phím | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Nốt | Đô | Rê | Mi | Fa | Sol | La | Si | Đô | Rê | Mi |
+
+- **Phím đen** chỉ phát tiếng, không nhập số: thêm vào cho bài hay hơn, hoặc để người đứng xem khó đoán.
+- **Nút tròn** bên dưới đổi qua lại giữa đàn và bàn phím số của iOS.
+- **Đánh thử** trong cài đặt của tweak: mở đàn ra chơi mà không cần khoá máy.
+- **Mật mã giữ nguyên.** Bàn phím số của iOS vẫn nằm đó, chỉ bị ẩn đi. Mỗi phím đàn bấm đúng nút số tương ứng, còn iOS tự kiểm tra và tự đếm số lần sai. Tweak không đọc, không lưu và không ghi gì về mật mã vào Log.
+- **Có lỗi** thì bàn phím số của iOS hiện lại.
+- **Tiếng đàn** theo âm lượng chuông và tắt khi gạt im lặng. Người đứng gần có thể đoán mật mã qua tiếng đàn, nên ở chỗ đông người hãy tắt tiếng.
+- Sau khi khởi động lại máy chỉ có bàn phím số cho tới khi Inject lại. Đừng quên mật mã bằng số.
+
 ## Mã nguồn
 
 Mỗi tweak nằm trong một thư mục ở `src/tweaks`: `tweak.js` là mã, `package.json` là phần giới thiệu và cài đặt. `repo.json` là file jinsb đọc, gộp tất cả, được tạo bằng công cụ trong repo của jinsb:
@@ -76,5 +95,6 @@ python3 tools/make_source.py <thư mục src> --inline repo.json
 
 - Cách tạo cửa sổ và nhận thao tác chạm dựa theo Edge Launcher của [Jond_ie](https://github.com/Jond-ie/jinsb-repo) (GPL-3.0).
 - Cách trao bàn phím cho một cửa sổ và biết vị trí bàn phím dựa theo PullOver Pro của c1d3r và [Jond_ie](https://github.com/Jond-ie/jinsb-repo) (GPL-3.0).
+- PianoPad lấy ý tưởng từ hai tweak cho iPhone đời cũ: Piano Passcode (2013) và PianoPass của SparkDev (2019). Mã và tiếng đàn đều viết mới.
 - Số đo chuyển động của Dynamic Island lấy từ [agent-island](https://github.com/vihAan02/agent-island) (MIT).
 - jinsb và MilkyWay Reborn là của [34306](https://github.com/34306/jinsb).
