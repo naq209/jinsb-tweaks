@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.7";
+const VERSION = "0.8";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -780,7 +780,8 @@ const onStage = r => !!stage && stage.r === r;
 const rowTop = () => Math.max(TOP + 3, 24);
 function tall(r) {
   const top = rowTop() + SMALL + 8, bottom = keyTop === null ? H - (LOW ? 22 : 8) : keyTop - 6;
-  const cut = TOP > 30 ? TOP - 6 : TOP, h = (keyTop === null ? H - (LOW ? LOW - 8 : 0) : keyTop) - cut, s = Math.min((bottom - top) / h, (W - 16) / W), c = [W / 2, top + h * s / 2];
+  const cut = TOP > 30 ? TOP - 6 : TOP, h = (keyTop === null ? H - (LOW ? LOW - 8 : 0) : keyTop) - cut, blind = sense === null && heardTop === null, usual = H * (1 - KEYBOARD);
+  const s = Math.min((bottom - top) / h, (W - 16) / W, blind ? (usual - top) / (usual - cut) : 1), c = [W / 2, top + h * s / 2];
   r.card.setBounds_([0, 0, W, h]); r.shade.setBounds_([0, 0, W - 2, h - 2]);
   [r.card, r.shade].forEach(v => { v.setCenter_(c); v.setTransform_([s, 0, 0, s, 0, 0]); v.layer().setCornerRadius_(28 / s); });
   r.card.layer().setBorderWidth_(0.4 / s);
@@ -829,6 +830,8 @@ function expand(r) {
   lead = null;
   front(r);
   const fresh = stage;
+  if (!before) { const stop = every(0.2, () => { if (stage !== fresh) return stop(); guarded("keyboard", feel); }); }
+  guarded("keyboard", () => under(LOOK()));
   spring(0.48, 0.86, () => { tall(r); r.shade.setAlpha_(1); lineUp(); });
   fade(0.2, () => picture.setAlpha_(0), 0.06);
   if (!before) fade(0.25, () => fresh.back.setAlpha_(1));
@@ -1308,8 +1311,48 @@ function dodge(r) {
     spring(0.42, 0.95, () => put(r, within(r, { x: r.g.x, y: g.y, s: r.g.s })));
   }
 }
-function keyboardAt(up, frame) {
+function keyboardAt(up, frame) {                              // what iOS tells
   const [, , w, h] = frame || [0, 0, 0, 0], top = up && w >= W - 1 && h > 100 && h < H - 100 ? H - h : null;
+  if (top !== null) { heardTop = top; heardAt = Date.now(); }
+  else if (keyTop !== null && watching() && under(LOOK())) return;           // it is that of another app that has gone
+  keysAt(top);
+}
+// But iOS does not tell it of every app in a window. So while one could type in one, SpringBoard is asked whether there is a
+// keyboard at a point of the screen, as jinsb's ClipLog does it, and where it begins.
+const INSIDE = "pointInScreenFixedCoordinateSpace:isInsideKeyboardContentOnDisplay:", LOOK = () => H - 150;
+let heardTop = null, heardAt = 0, felt = null, missed = 0, noted = "", sense, display = null;            // sense: who answers; null: nobody
+const watching = () => on && !locked && !!host && (stage ? !area(stage.r).way : [...known.values()].some(r => !r.away && !r.busy && r.view && !area(r).way));
+function under(y) {
+  if (sense === undefined) {
+    const all = ask(app(), "systemUIScenesCoordinator"), one = all ? ask(all, "inputUISceneController") : null;
+    if (all && !one) return false;                            // there has been no keyboard yet
+    display = ask(scene.screen(), "displayIdentity");
+    sense = one && display && has(one, INSIDE) ? one : null;
+    if (!sense) log("MilkyWay Fix: iOS cannot be asked where the keyboard is");
+  }
+  return !!sense && !!sense.call(INSIDE, [W / 2, y], display);
+}
+function feel() {
+  if (!watching()) return;
+  const y = LOOK();
+  if (!under(y)) {
+    felt = null;
+    if (sense && keyTop !== null && ++missed > 1) keysAt(null);
+    return;
+  }
+  missed = 0;
+  if (felt !== null && keyTop !== null && keyTop <= felt && felt - keyTop < 70 && under(felt + 5) && !under(felt - 5)) return;       // as before
+  let low = y, high = H * 0.3;
+  if (under(high)) return;                                    // no keyboard is that large
+  while (low - high > 1) { const m = (low + high) / 2; if (under(m)) low = m; else high = m; }
+  felt = Math.floor(low);
+  const lately = heardTop !== null && Date.now() - heardAt < 4000, top = lately && heardTop < felt && felt - heardTop < 70 ? heardTop : felt;      // the row of suggestions may not count as keyboard here
+  const note = top + " (asked " + felt + ", told " + (lately ? heardTop : "nothing") + ")";
+  if (noted !== note) { noted = note; log("MilkyWay Fix: the keyboard begins at", note); }
+  keysAt(top);
+}
+function keysAt(top) {
+  missed = 0;
   if (top === keyTop) return;
   keyTop = top;
   if (on && stage) guarded("keyboard", () => spring(0.4, 0.95, () => tall(stage.r)));
@@ -1375,6 +1418,7 @@ function look() {
   if (!on) return;
   if (!host || host.isHidden()) { release(); if (!search()) return; }
   guarded("turning", turn);
+  if (!stage) guarded("keyboard", () => { if (watching()) feel(); else if (sense && keyTop !== null && !locked && !under(LOOK()) && ++missed > 1) { felt = null; keysAt(null); } });
   const walk = (place, depth) => listed(place.subviews()).forEach(view => {
     const name = kind(view);
     if (name.startsWith("MWWindowView")) { if (!dressed.has(key(view)) && !strange.has(key(view)) && view.alpha() > 0) appear(view, true); }
@@ -1440,6 +1484,15 @@ hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange
   guarded("keyboard", () => { if (info && host) keyboardAt(!!info.keyboardOnScreen() && !info.isFloating(), info.keyboardPosition()); });
   guarded("sleep", () => { if (on && info && host && lent.size && info.keyboardOnScreen()) typing(String(ask(info, "sourceBundleIdentifier") || "")); });
   return handled;
+});
+// The app switcher is told of some that the arbiter does not tell (as PullOver Pro found out).
+hook("SBFluidSwitcherViewController", "_handleKeyboardFrameWillChange:", (self, orig, note) => {
+  orig();
+  guarded("keyboard", () => {
+    if (!on || !host || !note) return;
+    const value = note.call("valueForKeyPath:", "userInfo.UIKeyboardFrameEndUserInfoKey"), f = !value || Array.isArray(value) ? value : value.CGRectValue();
+    if (f) keyboardAt(f[1] < H - 100 && f[1] + f[3] >= H - 1, f);
+  });
 });
 // Swiped up from the home bar while a chat is open: the chat goes, and the app below stays. The gesture belongs to SpringBoard
 // and asks there whether it may begin. It is told no, once; the next swipe leaves the app as always.
