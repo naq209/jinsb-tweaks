@@ -9,7 +9,8 @@
 //   the lower corner   makes it larger or smaller
 //
 // And chat bubbles: when a messenger tells of a new message, its icon floats at the side of the screen. A tap shows its latest
-// chats, a tap on one of them opens it in a window.
+// chats. A tap on one of them opens it as on Android: the icon goes up into the corner of its side, and the chat takes the
+// screen below it.
 //
 // How it is built: MilkyWay keeps what it is good at, the app itself. Its window view is laid into a card of the size of the
 // screen, which is only ever scaled, as SpringBoard does it with the cards of the app switcher. So nothing of the app is laid
@@ -17,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.3";
+const VERSION = "0.4";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -29,6 +30,7 @@ const LEAST = 0.4;                                            // the smallest wi
 const KEYBOARD = 0.398;                                       // and the part of the screen an app keeps free for the keyboard
 const ROW = 64, FOOT = 48, WIDE = 300;                        // the list beside a bubble: a chat, the line below, all of it
 const ONE = [1, 0, 0, 1, 0, 0];
+const SMALL = 44;                                             // an icon in the corner, above a chat that is open
 const SIZES = { "Nhỏ": 0.46, "Vừa": 0.58, "Lớn": 0.74 };
 const LIGHTS = [[1, 0.373, 0.341], [0.996, 0.737, 0.18], [0.157, 0.784, 0.251]], SIGNS = ["xmark", "minus", "arrow.up.left.and.arrow.down.right"];
 
@@ -55,6 +57,7 @@ const refused = new Map();                                    // app -> its wind
 const places = new Map();                                     // app -> where its window was last
 const strange = new Set();                                    // windows that are not as they are known, left as they are
 const talks = new Map();                                      // app -> its latest chats, the newest first, see told()
+let stage = null;                                             // the chat that is open below its icon: { r, back, order, now, under }
 let lead = null, holder = null, gave = 0, locked = false, keyTop = null, failed = "", vietnamese = true;
 
 // ---- motion ----
@@ -221,6 +224,7 @@ function fill(r, parts) {                                     // MilkyWay's view
   r.card.insertSubview_atIndex_(view, 0);
   view.setAutoresizingMask_(0);
   view.setFrame_([0, 0, W, H]);
+  if (r.cut) view.setCenter_([W / 2, H / 2 - r.cut]);
   view.layer().setCornerRadius_(0);
   gap.setConstant_(0);
   bar.setHidden_(true);
@@ -359,6 +363,10 @@ function whole(r, g) {
   r.tools.setTransform_([1, 0, 0, 1, 0, 0]);
   put(r, g);
   r.bent = false;
+  if (!r.cut) return;
+  r.cut = 0;                                                  // it was a chat on the whole screen before
+  [r.view, r.veil].forEach(v => { if (v) v.setCenter_([W / 2, H / 2]); });
+  r.card.layer().setBorderWidth_(0.4 / g.s);
 }
 function face(r) {                                            // the picture of the icon over the app
   if (r.face) return r.face;
@@ -437,6 +445,7 @@ function show(r, g, rect) {
 // Asked for in the menu of an icon. MilkyWay starts the app first and can need a second or more for it: the window opens at once.
 function expect(id) {
   const old = known.get(id);
+  if (old && onStage(old)) return;
   if (old) return old.away ? comeBack(old, true) : front(old);
   if (!host || host.isHidden() || !id) return;
   refused.delete(id);
@@ -460,6 +469,7 @@ function appear(view, seen) {                                 // a new window of
   log("MilkyWay Fix: a window for", r.id);
   if (!drawn(r)) veil(r);
   unveil(r, 0);
+  if (onStage(r)) return;
   if (again || (r.away && !r.born)) return r.away ? comeBack(r, true) : front(r);          // asked for once more, or there was only its bubble
   if (expected) return;
   let rect = null;
@@ -549,26 +559,29 @@ function badge(r, shown) {
   if (!shown) after(0.3, () => guarded("badge", () => { if (r.turn === turn) r.badge.setHidden_(true); }));
 }
 function comeBack(r, coming) {                                // coming: MilkyWay is already at it
-  if (!r.away || r.busy) return;
-  fold();
-  seen(r.id);
-  if (!r.view && !r.born) {                                   // a bubble: now its app gets a window
-    veil(r);
-    r.born = Date.now();
-    refused.delete(r.id);
-    if (!coming) try { summon(r.id); } catch (e) {
-      log("MilkyWay Fix: no window for", r.id, String(e));
-      r.talk = null;
-      close(r);
-      return app().call("launchApplicationWithIdentifier:suspended:", r.id, false);
-    }
-    patience(r);
-  }
+  if (!r.away || r.busy || !wake(r, coming)) return;
   const [x, y] = r.chip.center(), g = within(r, r.keep || r.g || firstPlace(r));
   r.turn++;
   r.rest[r.way] = g;
   r.chip.setAlpha_(0); r.chip.setHidden_(true); r.badge.setHidden_(true); r.badge.setAlpha_(0);
   rise(r, [x - CHIP / 2, y - CHIP / 2, CHIP, CHIP], g);
+}
+function wake(r, coming) {                                    // a bubble: now its app gets a window
+  fold();
+  seen(r.id);
+  if (r.view || r.born) return true;
+  veil(r);
+  r.born = Date.now();
+  refused.delete(r.id);
+  if (!coming) try { summon(r.id); } catch (e) {
+    log("MilkyWay Fix: no window for", r.id, String(e));
+    r.talk = null;
+    close(r);
+    app().call("launchApplicationWithIdentifier:suspended:", r.id, false);
+    return false;
+  }
+  patience(r);
+  return true;
 }
 function summon(id) {                                         // as if its line had been chosen in the menu of its icon
   const menu = cls("SBHIconViewApplicationShortcutsContextMenuProvider"), item = make("SBSApplicationShortcutItem").init();
@@ -583,6 +596,7 @@ const press = r => { if (r.view) r.view.call(GONE, null); else if (r.born) refus
 function drop(r) {
   release(r);
   if (list && list.r === r) fold();
+  if (onStage(r)) clear();
   [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.removeFromSuperview(); });
   owners.forEach((o, k) => { if (o === r) owners.delete(k); });
   if (r.view) dressed.delete(key(r.view));
@@ -596,6 +610,7 @@ function close(r, to) {                                       // to: thrown up w
   release(r);
   if (!r.away && r.before === null) places.set(r.id, within(r, r.start || r.g));
   if (list && list.r === r) fold();
+  if (onStage(r)) clear(r);
   fade(0.1, () => { r.tools.setAlpha_(0); r.shade.setAlpha_(0); });
   if (r.away) spring(0.3, 0.9, () => { r.chip.setAlpha_(0); r.chip.setTransform_([0.5, 0, 0, 0.5, 0, 0]); });
   else spring(0.36, 1, () => lay(r, to || { x: r.g.x + W * r.g.s * 0.07, y: r.g.y + H * r.g.s * 0.07, s: r.g.s * 0.86 }));
@@ -638,13 +653,108 @@ function restore(r) {                                         // MilkyWay's wind
   release(r);
   if (!r.view) return drop(r);
   r.place.addSubview_(r.view);
-  const g = within(r, (r.away && r.keep) || r.g);
+  const g = within(r, (r.away && r.keep) || r.g || firstPlace(r));
   r.gap.setConstant_(r.height);
   r.bar.setHidden_(false);
   r.view.layer().setCornerRadius_(5);
   r.view.setFrame_([g.x, g.y, W * g.s, H * g.s + r.height]);
   r.view.setAlpha_(1);
   drop(r);
+}
+
+// ---- a chat on the whole screen ----
+// The icon goes up into the corner of its side, smaller, and the app takes the screen below it. What an app leaves free for the
+// clock and for the home bar is cut off, and while one types also what it leaves free for the keyboard: the real one is there.
+// For everything else the window still counts as put away: its icon is what one sees of it.
+const onStage = r => !!stage && stage.r === r;
+const rowTop = () => Math.max(TOP + 3, 24);
+function tall(r) {
+  const top = rowTop() + SMALL + 8, bottom = keyTop === null ? H - (LOW ? 22 : 8) : keyTop - 6;
+  const cut = TOP > 30 ? TOP - 6 : TOP, h = (keyTop === null ? H - (LOW ? LOW - 8 : 0) : keyTop) - cut, s = Math.min((bottom - top) / h, (W - 16) / W), c = [W / 2, top + h * s / 2];
+  r.card.setBounds_([0, 0, W, h]); r.shade.setBounds_([0, 0, W - 2, h - 2]);
+  [r.card, r.shade].forEach(v => { v.setCenter_(c); v.setTransform_([s, 0, 0, s, 0, 0]); v.layer().setCornerRadius_(28 / s); });
+  r.card.layer().setBorderWidth_(0.4 / s);
+  if (r.view) r.view.setCenter_([W / 2, H / 2 - cut]);
+  if (r.veil) r.veil.setCenter_([W / 2, h / 2]);
+  Object.assign(r, { cut, bent: true });
+}
+function lineUp() {                                           // the icons beside each other, from the corner inwards; the one whose chat is open is bright
+  const { r, order } = stage, a = area(r), y = rowTop() + SMALL / 2;
+  known.forEach(o => { if (o.away && o.chip && !o.busy && !o.aside && !order.includes(o)) order.push(o); });
+  stage.order = order.filter(o => known.get(o.id) === o && o.away && !o.busy);
+  const step = Math.min(SMALL + 14, (a.w - 28 - SMALL) / Math.max(1, stage.order.length - 1)), k = SMALL / CHIP;
+  stage.order.forEach((o, i) => {
+    const x = 14 + SMALL / 2 + i * step;
+    o.chip.setCenter_([r.side ? a.w - x : x, y]);
+    o.chip.setTransform_([k, 0, 0, k, 0, 0]);
+    o.chip.setAlpha_(o === r ? 1 : 0.62);
+  });
+}
+function expand(r) {
+  if (!r.away || r.busy || onStage(r) || !wake(r)) return;
+  const [x, y] = r.chip.center(), size = stage ? SMALL : CHIP, before = stage, picture = face(r);
+  if (!before) {
+    const a = area(r), back = box([0, 0, a.w, a.h]);
+    back.setBackgroundColor_(paint([0, 0, 0], 0.4));
+    back.setAlpha_(0);
+    for (const type of ["UITapGestureRecognizer", "UIPanGestureRecognizer"]) gesture(type, "calm", back, r);
+    r.place.addSubview_(back);
+    stage = { r, back, order: [r], now: frontApp(), under: covering().join() };
+  } else {                                                    // from one chat to another: the first goes back into its icon
+    release(before.r);
+    shrink(before.r, before.r.chip.center(), SMALL);
+    owners.set(key(before.back), r);
+    stage.r = r;
+  }
+  r.turn++; r.big = true;
+  r.badge.setHidden_(true); r.badge.setAlpha_(0);
+  [r.card, r.shade].forEach(v => v.setHidden_(false));
+  r.tools.setHidden_(true);
+  [r.card, r.shade, picture].forEach(v => v.layer().removeAllAnimations());
+  picture.setAlpha_(1); r.card.setAlpha_(1); r.shade.setAlpha_(0);
+  if (!r.fitted) fit(r, SIZES["Vừa"]);
+  square(r, [x - size / 2, y - size / 2, size, size]);
+  lead = null;
+  front(r);
+  const fresh = stage;
+  spring(0.48, 0.86, () => { tall(r); r.shade.setAlpha_(1); lineUp(); });
+  fade(0.2, () => picture.setAlpha_(0), 0.06);
+  if (!before) fade(0.25, () => fresh.back.setAlpha_(1));
+  tick(0);
+}
+function shrink(r, to, size) {                                // its card, into its icon
+  const picture = face(r), turn = ++r.turn;
+  fade(0.14, () => picture.setAlpha_(1), 0.05);
+  fade(0.14, () => r.shade.setAlpha_(0));
+  spring(0.42, 0.88, () => square(r, [to[0] - size / 2, to[1] - size / 2, size, size]));
+  after(0.26, () => guarded("put away", () => {
+    if (r.turn !== turn || onStage(r)) return;
+    fade(0.1, () => r.card.setAlpha_(0));
+    after(0.14, () => guarded("put away", () => { if (r.turn === turn && r.away && !onStage(r)) [r.card, r.shade, r.tools].forEach(v => v.setHidden_(true)); }));
+  }));
+}
+function clear(held) {                                        // the icons go back to where they were; held: not this one
+  const { back, order } = stage;
+  stage = null;
+  owners.delete(key(back));
+  back.setUserInteractionEnabled_(false);
+  fade(0.22, () => back.setAlpha_(0));
+  after(0.3, () => guarded("put away", () => back.removeFromSuperview()));
+  spring(0.46, 0.8, () => order.forEach(o => {
+    if (known.get(o.id) !== o || !o.away || o.busy) return;
+    o.chip.setTransform_(ONE);
+    o.chip.setAlpha_(o.aside ? 0 : 1);
+    if (o !== held) { const a = area(o); o.chip.setCenter_([o.side ? a.r - CHIP / 2 : a.l + CHIP / 2, o.chipY]); }
+  }));
+}
+function collapse(held) {                                     // held: the icon a finger has taken hold of
+  const r = stage.r;
+  release(r);
+  clear(held);
+  shrink(r, r.chip.center(), CHIP);
+  const next = [...known.values()].reverse().find(o => !o.away);
+  lead = null;
+  if (next) front(next);
 }
 
 // ---- touches ----
@@ -703,7 +813,7 @@ function homed(r, pan, state) {                               // as one leaves a
 }
 function carried(r, pan, state) {
   if (!r.away) return;
-  if (state === 1) { fold(); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
+  if (state === 1) { fold(); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); if (stage) collapse(r); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
   if (!r.hold) return;
   const b = r.bin;
   if (state <= 2) {
@@ -764,6 +874,7 @@ function touched(name, g) {
   if (name === "home") return homed(r, g, state);
   if (name === "carry") return carried(r, g, state);
   if (name === "edit") { if (state === 1 && r.away) { fold(); badge(r, true); } return; }
+  if (name === "calm") { if (stage && (state === 1 || state === 3)) collapse(); return; }
   if (name === "fold") { if (state === 1 || state === 3) fold(); return; }
   if (name.startsWith("row")) return picked(r, g, state, Number(name.slice(3)));
   if (state !== 3) return;
@@ -820,7 +931,7 @@ function told(id, key, what, nid, again) {                    // note: its notif
   const all = talks.get(id) || [], t = all.find(x => x.key === key) || { key, fresh: 0, ids: new Set() }, r = known.get(id), had = t.ids.has(nid);
   Object.assign(t, what, { when: again ? t.when || Date.now() : Date.now() });
   talks.set(id, again ? all : [t, ...all.filter(x => x !== t)].slice(0, 40));
-  if (!had && !again && !(r && !r.away)) { t.ids.add(nid); t.fresh++; }
+  if (!had && !again && !(r && (!r.away || onStage(r)))) { t.ids.add(nid); t.fresh++; }
   news(id);
 }
 function withdrawn(request) {                                 // read in the app or on another device, or taken away
@@ -849,6 +960,7 @@ function bubble(id) {                                         // it comes in fro
     r.chip.setTransform_([0.6, 0, 0, 0.6, 0, 0]);
     count(r);
     spring(0.5, 0.7, () => { r.chip.setCenter_([x, y]); r.chip.setTransform_(ONE); });
+    if (stage) spring(0.46, 0.8, lineUp);
     log("MilkyWay Fix: a bubble for", id);
   } catch (e) { known.delete(id); seen(id); drop(r); throw e; }               // not tried again until the next message
 }
@@ -870,16 +982,23 @@ function deliver(r) {
     return true;
   } catch (e) { log("MilkyWay Fix:", r.id, "is open, but not at the chat:", String(e)); return false; }
 }
-function choose(r, t) {                                       // t: a chat, or null: the app as it is
+function choose(r, t, small) {                                // t: a chat, or null: the app as it is; small: in the window it was in
   const there = !!r.view;
   r.talk = t;
-  comeBack(r);
+  if (small || pref("form") === "Cửa sổ" || area(r).way) { if (stage) collapse(); comeBack(r); } else try { expand(r); } catch (e) {        // never leave a dark screen behind: then a window
+    log("MilkyWay Fix: not on the whole screen:", String(e));
+    if (stage) { stage.back.removeFromSuperview(); owners.delete(key(stage.back)); stage = null; }
+    known.forEach(o => { if (o.away && o.chip) guarded("icons", () => { const a = area(o); o.chip.setTransform_(ONE); o.chip.setAlpha_(1); o.chip.setCenter_([o.side ? a.r - CHIP / 2 : a.l + CHIP / 2, o.chipY]); }); });
+    comeBack(r);
+  }
   if (there) after(0.25, () => guarded("chat", () => deliver(r)));
 }
 function poked(r) {                                           // the icon at the side was tapped
   if (list && list.r === r) return fold();
   const all = talks.get(r.id) || [], how = pref("tap");
-  if (!unread(r.id) || how === "Mở ứng dụng") return choose(r, null);
+  if (stage) return onStage(r) ? collapse() : choose(r, unread(r.id) ? all[0] : null);
+  if (!unread(r.id)) return choose(r, null, !r.big);
+  if (how === "Mở ứng dụng") return choose(r, null);
   if (how === "Mở đoạn mới nhất") return choose(r, all[0]);
   unfold(r);
 }
@@ -1049,6 +1168,7 @@ function keyboardAt(up, frame) {
   const [, , w, h] = frame || [0, 0, 0, 0], top = up && w >= W - 1 && h > 100 && h < H - 100 ? H - h : null;
   if (top === keyTop) return;
   keyTop = top;
+  if (on && stage) guarded("keyboard", () => spring(0.4, 0.95, () => tall(stage.r)));
   if (on && pref("avoid")) known.forEach(r => guarded("keyboard", () => dodge(r)));
 }
 
@@ -1093,7 +1213,7 @@ function search() {
   if (host && key(host) === key(w)) { host = w; return true; }
   release();
   known.clear(); dressed.clear(); owners.clear(); strange.clear();
-  list = null;
+  list = stage = null;
   host = w;
   const inset = listed(w.safeAreaInsets());
   TOP = Math.max(20, ...inset); LOW = TOP > 30 ? 34 : 0;
@@ -1122,7 +1242,11 @@ function look() {
   let whole = null;
   waiting.forEach(id => guarded("bubble", () => { if (now === id && (whole = whole || covering()).includes(id)) seen(id); else bubble(id); }));
   if (list && (locked || list.front !== now)) fold();
-  if (pref("lock") && !locked && !holder && lead && !(lead.away || lead.aside || lead.busy) && Date.now() - gave > 3000) { gave = Date.now(); guarded("keyboard", () => give(lead)); }
+  if (stage && (sure || stage.now !== now)) {                 // what lies below it has changed: one has gone somewhere else
+    asked = Date.now(); stage.now = now; whole = whole || covering();
+    if (whole.join() !== stage.under) guarded("chat", () => collapse());
+  }
+  if (pref("lock") && !locked && !holder && lead && !((lead.away && !onStage(lead)) || lead.aside || lead.busy) && Date.now() - gave > 3000) { gave = Date.now(); guarded("keyboard", () => give(lead)); }
   known.forEach(r => guarded("look", () => {
     if (r.busy || (!r.view && r.born)) return;
     if (r.view && !r.view.superview()) return drop(r);        // MilkyWay has closed it
@@ -1132,6 +1256,7 @@ function look() {
     if (sure && (r.aside || now === r.id)) { asked = Date.now(); whole = whole || covering(); if (!whole.includes(r.id)) r.clear = true; }
     if (whole && r.clear && whole.includes(r.id) !== r.aside) {          // its app is open on the whole screen: the window steps aside until it is left
       if (!r.aside) seen(r.id);
+      if (onStage(r)) collapse();
       if (!r.view) return close(r);
       r.aside = !r.aside;
       if (r.aside) release(r);
@@ -1143,6 +1268,7 @@ function look() {
     if (r.way !== a.way) {                                    // the phone was turned: each way up has its own places
       r.way = a.way;
       if (list && list.r === r) fold();
+      if (stage) collapse();
       if (r.away) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; spring(0.4, 0.9, () => r.chip.setCenter_(to)); } else { r.before = null; glide(r, within(r, r.rest[a.way] || r.g)); }
     } else if (!r.away && r.before === null && !near(r.g, within(r, r.g))) glide(r, within(r, r.g));
   }));
@@ -1167,7 +1293,7 @@ hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange
   return handled;
 });
 // Nobody keeps the keyboard on the Lock Screen: a passcode may need it.
-hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); } }); });
+hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); if (stage) collapse(); } }); });
 // MilkyWay's line in the menu of an app icon: in the language of the phone, and with a sign like the others.
 let sign = null;
 hook("SBSApplicationShortcutItem", "localizedTitle", (self, orig) => { const title = orig(); return on && title === "Open in Window" ? say("Mở trong cửa sổ", "Open in Window") : title; });
@@ -1211,7 +1337,7 @@ onPrefs(() => guarded("settings", () => {
   talks.forEach((all, id) => { if (!pref("bubble") || !wanted(id)) { seen(id); talks.delete(id); soon(); } });
   trial();
 }));
-onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { guarded("switch", fold); talks.clear(); known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
+onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { guarded("switch", fold); guarded("switch", () => { if (stage) { stage.back.removeFromSuperview(); stage = null; } }); talks.clear(); known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
 after(1.2, () => guarded("start", () => {
   scene = app().windowSceneManager().embeddedDisplayWindowScene();
   const size = scene.screen().bounds(), tongue = listed(cls("NSLocale").preferredLanguages())[0];
