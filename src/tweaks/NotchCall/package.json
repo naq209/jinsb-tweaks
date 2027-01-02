@@ -1,11 +1,11 @@
 {
   "id": "vn.kingtuat.notchcall",
   "name": "NotchCall",
-  "version": "0.5",
+  "version": "0.6",
   "author": "King Tuất",
   "section": "Status Bar",
   "only": "bar",
-  "description": "Tai thỏ nở ra khi có người gọi, báo cắm sạc, im lặng, âm lượng. Kéo ảnh thả lên tai thỏ để giữ: chạm trái để chép, chạm phải để mở ảnh xuống và kéo chỉnh cỡ. Hiện mã OTP để chạm chép, nhắc rút sạc khi đủ phần trăm. Làm cho iPhone 13.",
+  "description": "Tai thỏ nở ra khi có người gọi, báo cắm sạc, im lặng, âm lượng. Kéo ảnh thả lên tai thỏ để giữ: chạm trái để chép, chạm phải để mở ảnh xuống và kéo chỉnh cỡ. Xem video nổi (PiP) ngay dưới tai thỏ. Hiện mã OTP để chạm chép, nhắc rút sạc khi đủ phần trăm. Làm cho iPhone 13.",
   "prefs": [
     {
       "key": "power",
@@ -40,6 +40,18 @@
     {
       "key": "paste",
       "title": "Mời giữ ảnh vừa sao chép",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "video",
+      "title": "Xem video trên tai thỏ (thử nghiệm)",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "videoAuto",
+      "title": "Video nổi tự gắn vào tai thỏ",
       "kind": "switch",
       "default": true
     },
@@ -176,6 +188,10 @@
     {
       "kind": "note",
       "title": "Ứng dụng nào không cho kéo ảnh thì sao chép ảnh hoặc chụp màn hình, tai thỏ sẽ mời giữ, chạm một cái là xong."
+    },
+    {
+      "kind": "note",
+      "title": "Video: mở video nổi (PiP) ở ứng dụng có hỗ trợ, nó treo dưới tai thỏ. Chạm để dừng hoặc phát, vuốt lên để thu vào hai bên, chạm hai bên để xem tiếp. Ấn giữ rồi kéo xuống để tách thành video nổi bình thường, kéo nó về tai thỏ để gắn lại."
     },
     {
       "kind": "note",

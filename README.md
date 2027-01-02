@@ -11,7 +11,7 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-011-thử-nghiệm) | 0.11 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
-| [NotchCall](#notchcall-05-thử-nghiệm) | 0.5 | Tai thỏ nở ra khi có cuộc gọi, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
+| [NotchCall](#notchcall-06-thử-nghiệm) | 0.6 | Tai thỏ nở ra khi có cuộc gọi, xem video, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 | [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
@@ -93,7 +93,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
 - **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
-## NotchCall 0.5 (thử nghiệm)
+## NotchCall 0.6 (thử nghiệm)
 
 Tai thỏ nở ra khi có người gọi: tên người gọi, nút từ chối và nút nghe. Kiểu Dynamic Island, nhưng giữ hình tai thỏ.
 
@@ -134,6 +134,29 @@ Khi máy khoá, xoay ngang hoặc đang có cuộc gọi, iOS hiện như bình 
 - Khi máy khoá hoặc xoay ngang thì ẩn đi.
 - Kéo thả cần jinsb 2.4.0 trở lên.
 
+### Xem video trên tai thỏ
+
+![Mô phỏng video trên tai thỏ](images/notch-video.webp)
+
+Mặc định tắt, bật ở **Xem video trên tai thỏ (thử nghiệm)**. Mở video nổi (PiP) ở ứng dụng có hỗ trợ, video tự treo dưới tai thỏ.
+
+| Muốn | Làm |
+| --- | --- |
+| Dừng, phát tiếp | Chạm vào video |
+| Ẩn đi | Vuốt lên: video dừng và thu vào tai thỏ |
+| Xem tiếp | Chạm một trong hai bên tai thỏ |
+| Tách thành video nổi bình thường | Ấn giữ video rồi kéo xuống |
+| Gắn lại | Kéo video nổi tới tai thỏ, thả vào khung **Thả video vào đây** |
+| Chỉnh to nhỏ | Kéo thanh ở mép dưới, hoặc chụm hai ngón |
+| Về ứng dụng | Chạm nút hai mũi tên ở góc dưới bên phải |
+| Đóng video | Chạm dấu ✕, hoặc vuốt lên lần nữa khi đã ẩn |
+
+- Ứng dụng phải cho xem PiP. Ứng dụng không có PiP thì tai thỏ không lấy được video.
+- Tách ra rồi thả tay, video về góc mà iOS đang để nó, không đứng yên chỗ vừa thả.
+- Không muốn video tự gắn vào thì tắt **Video nổi tự gắn vào tai thỏ**, khi đó chỉ gắn khi bạn kéo tới.
+- Khi máy khoá hoặc xoay ngang, video trở về video nổi của iOS, sau đó tự gắn lại.
+- Kéo video nổi vào tai thỏ cần jinsb 2.4.0 trở lên.
+
 ### Mã OTP và nhắc rút sạc
 
 - **Mã OTP**: thông báo có mã thì tai thỏ hiện mã, chạm để chép. Chỉ hiện khi máy đang mở khoá; mã không được ghi vào Log.
@@ -145,6 +168,7 @@ Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra nh�
 
 ### Thay đổi
 
+- **0.6**: xem video nổi (PiP) dưới tai thỏ; vuốt lên để ẩn, ấn giữ kéo xuống để tách ra, kéo về để gắn lại. Mặc định tắt.
 - **0.5**: sao chép ảnh nhẹ hơn: ảnh được ghi ngoài luồng giao diện, mỗi lần một ảnh, và không ghi lại nếu ảnh đó vẫn đang nằm trong bộ nhớ tạm.
 - **0.4**: giữ ảnh kéo thả lên tai thỏ; mã OTP chạm để chép; nhắc rút sạc.
 - **0.3**: báo khi cắm sạc, gạt im lặng, chỉnh âm lượng.

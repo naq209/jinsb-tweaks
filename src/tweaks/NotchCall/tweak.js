@@ -9,7 +9,7 @@
 // GPL-3.0. How the window is made and how touches reach a script follow Edge Launcher by Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). The springs are those of the Dynamic Island when it opens to a card and
 // folds away, as agent-island measured them in the iPhone 17 simulator, iOS 27 (https://github.com/vihAan02/agent-island, MIT).
-const VERSION = "0.5";
+const VERSION = "0.6";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "notchcall.";   // takes our gestures; the object is never set up
 const SPRING = "animateWithSpringDuration:bounce:initialSpringVelocity:delay:options:animations:completion:";        // iOS 17 and later
 const SPRING_OLD = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
@@ -31,6 +31,7 @@ let showing = null;                                           // { call, preview
 let test = null;                                              // the pretended call, from the switch to its end: { rings }
 let state = null;                                             // { what, id }: what the phone is doing, shown for a moment
 let shelf = null;                                             // the picture that is kept: { image, seen, ratio, open, start }
+let video = null;                                             // the floating video of iOS, see mind(): { vc, win, docked, open, w, ratio, … }
 let drag = null;                                              // a picture is being dragged: { id, since, up, over, loading }
 let ignored = false;                                          // swiped away or answered: not again for this call
 let turn = 0, failed = "", job = null, ran = false, block = null, looked = false;
@@ -83,15 +84,17 @@ const EAR = 36, FOOT = 30;
 const top = () => num("notchHeight", 33);
 const kept = () => ({ w: num("notchWidth", 162) + 2 * EAR, h: top() + 3, r: 18, ear: 6 });
 const zone = () => ({ w: beside().w, h: top() + 96, r: 34, ear: 12 });
+const it = () => video && video.docked ? video : shelf;
 function limits() {                                           // how wide the picture can be
-  const most = Math.min(W - 36, H * 0.6 * shelf.ratio);
-  return [Math.min(most, Math.max(96, 84 * shelf.ratio)), most];
+  const { ratio } = it(), most = Math.min(W - 36, H * 0.6 * ratio);
+  return [Math.min(most, Math.max(96, 84 * ratio)), most];
 }
 function hung() {
-  const w = shelf.w, h = w / shelf.ratio;
+  const { w, ratio } = it(), h = w / ratio;
   return { w: Math.max(kept().w, w + 20), h: top() + 7 + h + FOOT, r: 30, ear: 12 };
 }
-const resting = () => drag && drag.up ? zone() : shelf ? shelf.open ? hung() : kept() : closed();
+const zoning = () => !!(drag && drag.up) || !!(video && video.near);
+const resting = () => zoning() ? zone() : it() ? it().open ? hung() : kept() : closed();
 function layShelf(s) {                                        // in the panel as it is now
   const y = kept().h / 2 - 1, out = kept().w / 2 - EAR / 2 - 3;    // always at the same place: what opens it also folds it
   ui.copy.setCenter_([s.w / 2 - out, y]);
@@ -99,10 +102,15 @@ function layShelf(s) {                                        // in the panel as
   ui.reachL.setCenter_([(W - kept().w) / 2 + EAR / 2 - 8, 25]);
   ui.reachR.setCenter_([(W + kept().w) / 2 - EAR / 2 + 8, 25]);
   ui.zone.setFrame_([10, top() + 5, Math.max(20, s.w - 20), Math.max(10, s.h - top() - 15)]);
-  if (!shelf) return;
-  const h = shelf.w / shelf.ratio;
-  ui.photo.call("setBounds:", [0, 0, shelf.w, h]);
-  ui.photo.setCenter_([s.w / 2, top() + 7 + h / 2]);
+  const o = it();
+  if (!o) return;
+  const h = o.w / o.ratio;
+  for (const v of [ui.photo, ui.film]) {
+    v.call("setBounds:", [0, 0, o.w, h]);
+    v.setCenter_([s.w / 2, top() + 7 + h / 2]);
+  }
+  if (o === video) layVideo();
+  ui.whole.setCenter_([s.w - 24, 17]);
   ui.foot.setFrame_([0, s.h - FOOT - 4, s.w, FOOT + 4]);
   ui.grip.setCenter_([s.w / 2, 20]);
   ui.bin.setCenter_([24, 17]);
@@ -309,14 +317,14 @@ function settle(response, damping) {                          // back to what re
   const id = turn;
   dress();
   spring(response || CLOSES, damping || CLOSES_DAMPING, () => shape(resting()));
-  if (!shelf && !(drag && drag.up)) after(0.65, () => guarded("rest", () => { if (id === turn && !showing && !state && !shelf && !(drag && drag.up)) ui.window.setHidden_(true); }));
+  if (!it() && !zoning()) after(0.65, () => guarded("rest", () => { if (id === turn && !showing && !state && !it() && !zoning()) ui.window.setHidden_(true); }));
 }
-function gone() { showing = null; state = null; turn++; if (drag) drag.up = false; if (ui) { ui.window.setHidden_(true); [ui.near, ui.far].forEach(v => v.setAlpha_(0)); } }
+function gone() { showing = null; state = null; turn++; if (drag) drag.up = false; if (video) loosen(); if (ui) { ui.window.setHidden_(true); [ui.near, ui.far].forEach(v => v.setAlpha_(0)); } }
 
 // ---- what the phone is doing ----
 // For a moment the notch is as long as the status bar. True if it shows it; otherwise iOS does, as always.
 function tell(what, seconds, fill, tapped) {                  // tapped: what a tap on it does
-  if (!on || showing || (test && test.rings) || (drag && drag.up) || (shelf && shelf.open) || covered()) return false;
+  if (!on || showing || (test && test.rings) || zoning() || (it() && it().open) || covered()) return false;
   if (!ui) build();
   const fresh = !state, id = ++turn, other = !fresh && state.what !== what;
   state = { what, id, tapped: tapped || null };
@@ -448,6 +456,7 @@ function look() {
   if (!on) return;
   battery();
   guarded("shelf", tend);
+  guarded("video", mind);
   const call = ringing();
   if (test || (showing && showing.preview)) {                 // a real call comes before the pretended one
     if (!call) return;
@@ -567,6 +576,17 @@ function furnish() {
   ui.less.setImage_(glyph("chevron.up"));
   ui.less.setAlpha_(0);
   ui.hang.addSubview_(ui.less);
+  ui.film = touchable(plain(0, 0, 100, 100));                 // where the video lies: its window is above this one, but takes no touches there
+  ui.film.setHidden_(true);
+  ui.panel.addSubview_(ui.film);
+  gesture("UITapGestureRecognizer", "film", ui.film);
+  gesture("UILongPressGestureRecognizer", "lift", ui.film).setMinimumPressDuration_(0.28);
+  ui.play = make("UIImageView").initWithFrame_([0, 0, EAR + 10, 44]);
+  ui.play.setContentMode_(4);
+  ui.play.setTintColor_(color("whiteColor"));
+  ui.play.setImage_(glyph("play.fill"));
+  ui.play.setAlpha_(0);
+  ui.hang.addSubview_(ui.play);
   // below the picture: what it is pulled by, and the bin
   ui.foot = touchable(plain(0, 0, 100, FOOT + 4));
   ui.foot.setAlpha_(0);
@@ -584,6 +604,15 @@ function furnish() {
   ui.bin.setIsAccessibilityElement_(true);
   ui.bin.setAccessibilityLabel_("Bỏ ảnh");
   ui.foot.addSubview_(ui.bin);
+  ui.whole = touchable(make("UIImageView").initWithFrame_([0, 0, 44, FOOT + 4]));
+  ui.whole.setContentMode_(4);
+  ui.whole.setTintColor_(rgb(174, 174, 178));
+  ui.whole.setImage_(glyph("arrow.up.left.and.arrow.down.right"));
+  ui.whole.setIsAccessibilityElement_(true);
+  ui.whole.setAccessibilityLabel_("Về ứng dụng");
+  ui.whole.setHidden_(true);
+  ui.foot.addSubview_(ui.whole);
+  gesture("UITapGestureRecognizer", "whole", ui.whole);
   gesture("UITapGestureRecognizer", "bin", ui.bin);
   gesture("UIPinchGestureRecognizer", "pinch", ui.panel);
   // where a picture is dropped
@@ -612,13 +641,17 @@ function furnish() {
   guarded("drop", receive);
 }
 function dress() {                                            // which of its parts are seen now
-  const rests = !showing && !state, zoned = rests && !!(drag && drag.up), there = rests && !zoned && !!shelf, open = there && shelf.open;
+  const rests = !showing && !state, zoned = rests && zoning(), o = it(), there = rests && !zoned && !!o, open = there && o.open, film = !!o && o === video;
   const see = (v, yes, delay) => fade(v, yes ? 1 : 0, yes ? 0.2 : 0.12, yes ? delay || 0.06 : 0);
   see(ui.zone, zoned, 0.1);
   see(ui.copy, there); see(ui.hang, there);
   [ui.reachL, ui.reachR].forEach(v => v.setHidden_(!there));
-  see(ui.photo, open, 0.08); see(ui.foot, open, 0.14);
-  see(ui.small, !open); see(ui.less, open);
+  see(ui.photo, open && !film, 0.08); see(ui.foot, open, 0.14);
+  see(ui.small, !open && !film); see(ui.less, open); see(ui.play, !open && film); see(ui.copySign, !film);
+  ui.film.setHidden_(!(open && film));
+  ui.whole.setHidden_(!film);
+  ui.bin.setImage_(glyph(film ? "xmark" : "trash"));
+  if (film) see(video.win, there);
   const layer = ui.window.layer();
   if (has(layer, "setDisableUpdateMask:")) layer.setDisableUpdateMask_((there && !open) || (state && state.what === "picture") ? 0x12 : 0);      // not on a screenshot: there is no notch on one
 }
@@ -649,12 +682,14 @@ function tend() {                                             // twice a second:
     if (all && has(all, "count") && Number(all.count()) === 0) dragEnds(drag);
   }
   if (code) offerCode();
-  if (!shelf || showing || state || !ui || (drag && drag.up)) return;
+  if (!it() || showing || state || !ui || zoning()) return;
   const out = covered(), hidden = ui.window.isHidden();
+  if (out && video && video.docked) { loosen(); ++turn; return ui.window.setHidden_(true); }
   if (out && !hidden) { ++turn; ui.window.setHidden_(true); } else if (!out && hidden) rise();
 }
 const board = () => cls("UIPasteboard").generalPasteboard();
 function reach(name) {                                        // a tap on one of its parts
+  if (video && video.docked) return film(name);
   if (!shelf || (drag && drag.up)) return;
   if (name === "copy") copyOut();
   else if (name === "hang" || (name === "up" && shelf.open)) {
@@ -697,21 +732,22 @@ function ticked() {
   after(1.3, () => guarded("shelf", () => { ui.copySign.setImage_(glyph("doc.on.doc")); ui.copySign.setTintColor_(color("whiteColor")); }));
 }
 function stretch(how, recognizer, at) {                       // 1 begins, 2 goes on, 3 ends
-  if (!shelf || !shelf.open || showing || (drag && drag.up)) return;
+  const o = it();
+  if (!o || !o.open || showing || zoning() || o.grab) return;
   const [low, high] = limits();
-  if (at === 1) shelf.start = shelf.w;
-  if (shelf.start === null) return;
-  let w = how === "pinch" ? shelf.start * Number(recognizer.call("scale")) : (shelf.start / shelf.ratio + recognizer.call("translationInView:", ui.window)[1]) * shelf.ratio;
+  if (at === 1) o.start = o.w;
+  if (o.start === null) return;
+  let w = how === "pinch" ? o.start * Number(recognizer.call("scale")) : (o.start / o.ratio + recognizer.call("translationInView:", ui.window)[1]) * o.ratio;
   const folds = how === "pull" && w < low * 0.72;
   if (at <= 2) {
     w = w < low ? low - (low - w) * 0.35 : w > high ? high + Math.min(14, (w - high) * 0.15) : w;       // it gives way a little at its ends
-    shelf.w = w;
+    o.w = w;
     return shape(hung());
   }
-  shelf.start = null;
-  shelf.w = clamp(w, low, high);
-  if (high > low && !folds) shelf.part = (shelf.w - low) / (high - low);
-  if (folds) { shelf.open = false; shelf.w = low + (high - low) * shelf.part; }
+  o.start = null;
+  o.w = clamp(w, low, high);
+  if (high > low && !folds) o.part = (o.w - low) / (high - low);
+  if (folds) { o.open = false; o.w = low + (high - low) * o.part; if (o === video) play(false); }
   ++turn;
   settle(0.38, 0.82);
 }
@@ -784,6 +820,193 @@ function dropped(session) {
 }
 hook("SBDraggingSystemManager", "dragSessionDidBegin:", (self, orig, session) => { orig(); guarded("drop", () => { if (session) dragBegins(session); }); });
 hook("SBDraggingSystemManager", "dragSessionDidEnd:", (self, orig) => { orig(); const was = drag; if (was) after(0.1, () => guarded("drop", () => dragEnds(was))); });
+
+// ---- a video in the notch ----
+// The floating video of iOS (picture in picture) lies in a window of SpringBoard. That window stays as it is: here it is only moved
+// and made larger as a whole, until the video in it lies in the notch, and put back to let it go. So iOS and the app go on with it
+// as always, and if anything fails, it is where iOS has it. Meanwhile its window takes no touches; the notch below it does.
+const PLAIN = [1, 0, 0, 1, 0, 0], HOLDER = "SBPIPContainerViewController", FILM = "PGPictureInPictureViewController";
+let holder = null, hinted = true, along = null, wide = 1;      // wide: how large it was made last, 0 to 1
+function inner(v) { const c = ask(v, "contentViewController"), view = c && ask(c, "viewIfLoaded"); return view && view.window() ? view : null; }
+function spotOf(v) {                                          // the video in its window, as iOS has laid it
+  const view = inner(v.vc);
+  return view ? v.win.call("convertRect:fromView:", view.bounds(), view) : null;
+}
+const proper = f => !!f && f.length === 4 && f.every(Number.isFinite) && f[2] > 20 && f[3] > 20;
+function mind() {                                             // twice a second
+  if (!pref("video")) { if (video) { loosen(); video = null; if (ui && !showing && !state) { ++turn; settle(); } } return; }
+  if (!hinted) { hinted = true; const r = views("SBPIPContainerViewControllerRootView").find(v => v.window()); if (r) holder = ask(r, "nextResponder"); }
+  const view = holder && inner(holder), win = view && view.window();
+  if (!win) { if (video) ended(); return; }
+  if (win.isHidden()) { if (video && video.docked) { loosen(); if (!showing && !state) { ++turn; settle(); } } return; }      // iOS has put it away for now
+  if (!ui) build();
+  if (!video || key(video.win) !== key(win) || key(video.vc) !== key(holder)) {
+    if (video) ended();
+    video = { vc: holder, win, level: Number(win.windowLevel()), docked: false, open: false, near: false, grab: null, playing: true, w: 200, ratio: 16 / 9, part: wide, start: null, seen: null, want: !!pref("videoAuto"), since: Date.now() };
+    follow(win);
+    log("NotchCall: a floating video");
+  }
+  const f = spotOf(video);
+  if (!proper(f)) return;
+  const still = video.seen && f.every((x, i) => Math.abs(x - video.seen[i]) < 0.6);
+  video.seen = f;
+  if (video.docked) {
+    if (!still && !video.grab && video.start === null) { sized(f); if (!showing && !state && !zoning()) spring(0.3, 1, () => shape(resting())); }
+  } else if (video.want && still && !video.grab && !showing && !state && !zoning() && Date.now() - video.since > 700 && !covered()) dock(true);
+}
+const key = o => String(o.hash());
+function sized(f) {
+  const r = clamp(f[2] / f[3], 0.3, 3.2);
+  video.ratio = r;
+  const was = video.docked;
+  video.docked = true;
+  const [low, high] = limits();
+  video.docked = was;
+  video.w = low + (high - low) * video.part;
+}
+function place(x, y, w) {                                     // the middle and the width it is to have on the screen
+  const f = video.seen, [, , bw, bh] = video.win.bounds(), k = w / f[2];
+  video.win.setTransform_([k, 0, 0, k, x - bw / 2 - k * (f[0] + f[2] / 2 - bw / 2), y - bh / 2 - k * (f[1] + f[3] / 2 - bh / 2)]);
+}
+function layVideo() {
+  if (!video || !video.docked || (video.grab && video.grab.out) || !video.seen) return;
+  if (video.open) return place(W / 2, top() + 7 + video.w / video.ratio / 2, video.w);
+  place((W - kept().w) / 2 + EAR / 2 + 3, kept().h / 2 - 1, Math.min(EAR - 2, 24 * video.ratio));
+}
+function dock(alone) {                                        // into the notch; alone: nobody has brought it there
+  const f = spotOf(video);
+  if (!proper(f)) return;
+  video.seen = f; sized(f);
+  state = null;
+  if (ui.window.isHidden()) { shape(closed()); ui.window.setHidden_(false); }
+  Object.assign(video, { near: false, grab: null, docked: true, open: !alone || !video.been || video.open, want: true, been: true });
+  ++turn;
+  ui.cover.setHidden_(true);
+  [ui.near, ui.far].forEach(v => v.setAlpha_(0));
+  video.win.setWindowLevel_(LEVEL + 1);
+  video.win.setUserInteractionEnabled_(false);
+  const mine = video, id = turn;
+  after(0.03, () => guarded("video", () => { if (video === mine && mine.docked && !showing && id === turn) settle(mine.open ? OPENS : 0, mine.open ? opensDamping() : 0); }));
+  // iOS may still be moving it to its corner
+  let n = 0;
+  const stop = every(0.06, () => { if (++n > 16 || video !== mine || !mine.docked || mine.grab) return stop(); guarded("video", () => { const g = spotOf(mine); if (!proper(g) || g.every((x, i) => Math.abs(x - mine.seen[i]) < 0.6)) return; mine.seen = g; sized(g); if (!showing && !state) spring(0.3, 1, () => shape(resting())); }); });
+  if (!alone) ui.haptic.impactOccurred();
+  log("NotchCall: the video is in the notch");
+}
+function loosen() {                                           // at once as iOS has it: something else comes, or something is wrong
+  const v = video;
+  if (!v) return;
+  v.near = false; v.grab = null;
+  if (!v.docked && !v.raised) return;
+  v.docked = v.raised = false;
+  try { v.win.setTransform_(PLAIN); v.win.setAlpha_(1); v.win.setWindowLevel_(v.level); } finally { v.win.setUserInteractionEnabled_(true); }
+}
+function release() {                                          // out of the notch, it floats as always
+  const v = video;
+  Object.assign(v, { docked: false, near: false, grab: null, want: false, raised: true });
+  ++turn;
+  settle();
+  spring(0.5, 0.82, () => { v.win.setTransform_(PLAIN); v.win.setAlpha_(1); });
+  after(0.5, () => guarded("video", () => { if (v === video && !v.docked && !v.grab && v.raised) { v.raised = false; v.win.setWindowLevel_(v.level); v.win.setUserInteractionEnabled_(true); } }));
+  log("NotchCall: the video floats");
+}
+function ended() {                                            // the video was closed, or its app is open again
+  const was = video.docked || video.near;
+  loosen();
+  video = null;
+  if (was && ui && !showing && !state) { ++turn; settle(); }
+}
+function command(sel, ...args) {                              // as the buttons of iOS on the video do
+  const c = ask(video.vc, "contentViewController"), kinds = cls("PGCommand");
+  if (!has(c, "handleCommand:") || !has(kinds, sel)) { log("NotchCall: the video cannot be told", sel); return false; }
+  c.call("handleCommand:", kinds.call(sel, ...args));
+  log("NotchCall: told the video:", sel + args.join());
+  return true;
+}
+function play(yes) { if (video.playing !== yes && command("commandForSetPlaying:", yes)) video.playing = yes; }
+function film(name) {                                         // a tap, or the swipe up
+  const v = video;
+  if (v.grab) return;
+  if (name === "film") { ui.haptic.impactOccurred(); return play(!v.playing); }
+  if (name === "whole" || name === "bin" || (name === "up" && !v.open)) {
+    loosen();
+    v.want = false;
+    ++turn;
+    settle();
+    return void command(name === "whole" ? "commandForRestoreFromPIP" : "commandForCancelPIP");
+  }
+  if (!["copy", "hang", "up"].includes(name)) return;
+  v.open = name !== "up" && !v.open;
+  play(v.open);
+  ++turn;
+  settle(v.open ? OPENS : 0, v.open ? opensDamping() : 0);
+}
+// Held and drawn down it comes out of the notch and follows the finger; let go, it floats. Brought back to the notch it goes in again.
+const close = (x, y) => y < top() + 84 && Math.abs(x - W / 2) < 150;
+function lifted(g, at) {
+  const v = video, [x, y] = g.call("locationInView:", ui.window);
+  if (at === 1) {
+    if (!v || !v.docked || !v.open || showing || state) return;
+    const mid = [W / 2, top() + 7 + v.w / v.ratio / 2];
+    v.grab = { x, y, mid, out: false };
+    ui.haptic.impactOccurred();
+    return spring(0.3, 0.7, () => place(mid[0], mid[1], v.w * 1.03));
+  }
+  const b = v && v.grab;
+  if (!b) return;
+  if (at === 2) {
+    const dx = x - b.x, dy = y - b.y;
+    if (!b.out) {
+      if (dy < 46) return spring(0.12, 1, () => place(b.mid[0] + dx * 0.25, b.mid[1] + dy * 0.45, v.w * 1.03));         // it holds on a little
+      b.out = true; b.k = Math.min(1, v.seen[2] / v.w);       // from here on as large as iOS has it
+      v.docked = false; v.raised = true;
+      ++turn;
+      ui.haptic.impactOccurred();
+      settle();
+    }
+    spring(b.moved ? 0.1 : 0.3, 1, () => place(x - (b.x - b.mid[0]) * b.k, y - (b.y - b.mid[1]) * b.k, v.w * b.k));
+    b.moved = true;
+    return beckon(close(x, y) && y < b.mid[1] + 46);
+  }
+  if (!b.out) { v.grab = null; ++turn; return settle(0.38, 0.8); }
+  if (v.near && at === 3) return dock();
+  release();
+}
+function beckon(yes) {                                        // the notch opens for it
+  if (video.near === yes || showing) return;
+  video.near = yes;
+  state = null;
+  ++turn;
+  if (yes) {
+    ui.cover.setHidden_(true);
+    [ui.near, ui.far].forEach(v => v.setAlpha_(0));
+    hint("Thả video vào đây", true);
+    ui.haptic.impactOccurred();
+    if (ui.window.isHidden()) { shape(closed()); ui.window.setHidden_(false); }
+    return settle(OPENS, opensDamping());
+  }
+  hint("Thả ảnh vào đây", false);
+  settle();
+}
+function follow(win) {                                        // beside what iOS does with a finger on the floating video
+  if (typeof newClass !== "function") return;
+  if (!along) along = newClass("NotchCallAlong", "NSObject", { "gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:": ["B32@0:8@16@24", () => true] }).alloc().init();
+  const view = inner(holder), g = gesture("UIPanGestureRecognizer", "along", view);
+  g.setDelegate_(along);
+  g.setCancelsTouchesInView_(false);
+  g.setDelaysTouchesEnded_(false);
+}
+function floated(g, at) {
+  const v = video;
+  if (!v || v.docked || v.grab || showing) return;
+  const [x, y] = g.call("locationInView:", ui.window);
+  if (at <= 2) return covered() ? undefined : beckon(close(x, y));
+  if (!v.near) return;
+  if (at === 3) return dock();
+  beckon(false);
+}
+hook(HOLDER, "viewDidLoad", (self, orig) => { orig(); guarded("video", () => { holder = self; }); });
+hook(FILM, "prepareStopAnimationWithCompletionHandler:", (self, orig) => { guarded("video", () => { if (video && (video.docked || video.raised)) { loosen(); video.want = false; if (!showing && !state) { ++turn; settle(); } } }); orig(); });       // it flies back to its app from where iOS has it
 
 // ---- a picture one could want to keep ----
 function offer(picture, fetch, from) {
@@ -874,6 +1097,8 @@ function guarded(what, fn) {                                  // an error is wri
     if (failed !== text) { failed = text; log("NotchCall:", text); }
     test = null;
     if (what === "shelf" || what === "drop") { shelf = null; drag = null; }
+    if (what === "touch" && video) video.want = false;
+    if (what === "video") { try { loosen(); } catch (e2) { } video = holder = null; }
     try { gone(); } catch (e2) { }
   }
 }
@@ -883,7 +1108,10 @@ hook(TARGET, ACTION, (self, orig, recognizer) => {
   if (!name.startsWith(NAME)) return orig();
   guarded("touch", () => {
     const what = name.slice(NAME.length), at = Number(recognizer.call("state"));
-    if (what === "pull" || what === "pinch") stretch(what, recognizer, at); else if (at === 3) press(what);
+    if (what === "pull" || what === "pinch") stretch(what, recognizer, at);
+    else if (what === "lift") guarded("video", () => lifted(recognizer, at));
+    else if (what === "along") guarded("video", () => floated(recognizer, at));
+    else if (at === 3) press(what);
   });
 });
 // The panels of iOS for the same: only where the notch does not show it.
@@ -901,6 +1129,8 @@ hook("SBRingerControl", "ringerHUDViewControllerWantsToBePresented:", (self, ori
   });
   if (!ours) orig();
 });
+let filmed = pref("video");
+hinted = !filmed;                                             // one that floats already is looked for once
 let wanted = pref("preview"), wantedCode = pref("tryCode");
 onPrefs(() => guarded("settings", () => {
   const now = pref("preview"), flipped = now !== wanted;
@@ -909,14 +1139,15 @@ onPrefs(() => guarded("settings", () => {
   const tried = pref("tryCode");
   if (tried !== wantedCode) { wantedCode = tried; if (on) { code = { text: "482913", at: Date.now() }; offerCode(); } return; }
   if (!pref("shelf") && shelf) { shelf = null; if (ui && !showing && !state) { ++turn; settle(); } return; }
+  if (pref("video") !== filmed) { filmed = pref("video"); hinted = !filmed; }
   if (ui && state) return fold();
-  if (ui && shelf && !showing) return settle();
+  if (ui && it() && !showing) return settle();
   if (!showing || !ui) return;                                // what is moved while the notch is open shows at once
   arrange();
   if (showing.preview && !showing.pressed) write(pretended());
   spring(0.3, 1, () => shape(opened()));
 }));
-onSwitch(value => { on = !!value; if (!on) { test = null; drag = null; shelf = null; code = null; guarded("switch", gone); } });
+onSwitch(value => { on = !!value; if (!on) { test = null; drag = null; shelf = null; code = null; guarded("switch", gone); video = null; } });
 after(1.5, () => guarded("start", () => {
   build();
   if (!has(center(), "incomingCall")) log("NotchCall: this iOS has no incomingCall, calls are not seen");
