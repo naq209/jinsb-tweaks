@@ -10,14 +10,14 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
-| [MilkyWay Fix](#milkyway-fix-010-thử-nghiệm) | 0.10 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
+| [MilkyWay Fix](#milkyway-fix-011-thử-nghiệm) | 0.11 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
 | [NotchCall](#notchcall-04-thử-nghiệm) | 0.4 | Tai thỏ nở ra khi có cuộc gọi, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 | [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
 Tất cả **chưa được thử kỹ trên máy thật**, chủ yếu mới chạy qua bản mô phỏng trên máy tính. Các ảnh bên dưới cũng là mô phỏng.
 
-## MilkyWay Fix 0.10 (thử nghiệm)
+## MilkyWay Fix 0.11 (thử nghiệm)
 
 Giao diện mới cho các cửa sổ ứng dụng của MilkyWay có sẵn trong jinsb, theo kiểu cửa sổ của iPadOS. MilkyWay vẫn là bản gốc và phải đang bật.
 
@@ -55,6 +55,21 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 | Dời chỗ | Kéo bong bóng |
 | Đóng | Thả vào dấu ✕ ở dưới, hoặc nhấn giữ rồi chạm ✕ |
 
+**Thư mục bong bóng.** Có từ hai bong bóng trở lên mà 3 giây không dùng tới, chúng gộp thành một icon giống thư mục ở Màn hình chính, badge đỏ là tổng số tin chưa xem.
+
+![Mô phỏng thư mục bong bóng](images/milkyway-folder.webp)
+
+| Muốn | Thì |
+| --- | --- |
+| Hiện các ứng dụng trong thư mục | Ấn giữ thư mục (chạm cũng được) |
+| Xem 3 đoạn chat của một ứng dụng | Kéo ngón tay đang giữ tới ứng dụng rồi thả, hoặc thả tay rồi chạm ứng dụng |
+| Đóng lại | Chạm ra ngoài, hoặc chạm dấu ✕ |
+| Dời thư mục | Kéo nó |
+| Đóng hết bong bóng | Kéo thư mục, thả vào dấu ✕ ở dưới |
+| Lấy một ứng dụng ra | Mở thư mục, kéo ứng dụng đó ra ngoài |
+
+- **Chưa gộp** khi danh sách hay đoạn chat đang mở, khi dòng tin đỏ còn hiện, hoặc khi tay đang kéo. Tin mới của ứng dụng nằm trong thư mục vẫn nở ra từ thư mục, kèm icon của ứng dụng đó.
+- **Không thích gộp** thì tắt **Tự gộp thành thư mục sau 3 giây**.
 - **Thử trước**: gạt **Tin nhắn thử** trong cài đặt của tweak, bong bóng hiện sau vài giây. Tin thử chỉ mở ứng dụng, không mở đoạn chat.
 - **Thông báo đẩy** của các ứng dụng có bong bóng không thả xuống nữa, vì nội dung đã hiện ở badge đỏ. Tiếng, rung và Trung tâm thông báo vẫn như cũ. Khi máy khoá, khi đang ở trong chính ứng dụng đó, hoặc khi MilkyWay tắt thì iOS hiện thông báo như thường. Muốn giữ thông báo đẩy thì tắt **Tin hiện ở badge đỏ, thay thông báo đẩy**.
 - **Khi gõ chữ**, phần mà ứng dụng chừa trống cho bàn phím được cắt đi, nên ô nhập nằm ngay trên bàn phím thật. Phần chừa cho đồng hồ và thanh home cũng được cắt.
@@ -66,6 +81,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 
 ### Thay đổi
 
+- **0.11**: bong bóng không dùng 3 giây thì gộp thành một thư mục; ấn giữ rồi kéo hoặc chạm để chọn ứng dụng. Đoạn chat và cửa sổ đổi kích thước theo bàn phím nhanh hơn, trên bản mô phỏng từ khoảng 0,6 giây còn khoảng 0,3 giây.
 - **0.10**: thoát đoạn chat xong, tweak kiểm tra xem còn gì chắn màn hình chính không (cửa sổ bàn phím của iOS hoặc của MilkyWay, lớp còn sót) và dọn đi, để vuốt chuyển trang lại được. Nhật ký ghi lại thứ đã dọn. Dấu x ở cạnh dưới không còn sót lại khi biểu tượng biến mất lúc đang kéo.
 - **0.9**: mở đoạn chat không còn bị đen khi iOS đã tắt ứng dụng chat dưới nền; ứng dụng được khởi động trước, trong lúc chờ hiện biểu tượng của nó.
 - **0.8**: ô nhập tin nhắn không còn bị bàn phím che một phần; tweak tự dò mép trên bàn phím, kể cả khi đổi sang bàn phím cao hơn hoặc thấp hơn.

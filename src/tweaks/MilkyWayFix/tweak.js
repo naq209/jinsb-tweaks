@@ -10,7 +10,7 @@
 //
 // And chat bubbles: when a messenger tells of a new message, its icon floats at the side of the screen, and the message is
 // written in the red badge of the icon instead of in a banner of iOS. A tap on the icon shows its latest chats. A tap on one of them opens it as on Android: the icon goes up into the corner of its side, and the chat takes the
-// screen below it.
+// screen below it. Icons that nobody uses go together into one that looks like a folder on the Home Screen; held, it shows them.
 //
 // How it is built: MilkyWay keeps what it is good at, the app itself. Its window view is laid into a card of the size of the
 // screen, which is only ever scaled, as SpringBoard does it with the cards of the app switcher. So nothing of the app is laid
@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.10";
+const VERSION = "0.11";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -31,6 +31,9 @@ const KEYBOARD = 0.398;                                       // and the part of
 const ROW = 64, FOOT = 48, WIDE = 300;                        // the list beside a bubble: a chat, the line below, all of it
 const ONE = [1, 0, 0, 1, 0, 0];
 const SMALL = 44;                                             // an icon in the corner, above a chat that is open
+const REST = 3000;                                            // so long nobody has used the icons: into the folder
+const MINI = 13.4, GAP = 3.3;                                 // an icon in the folder, three in a row as on the Home Screen, and the room between two
+const CELL = [86, 92];                                        // and one in the open folder, with its name
 const SIZES = { "Nhỏ": 0.46, "Vừa": 0.58, "Lớn": 0.74 };
 const LIGHTS = [[1, 0.373, 0.341], [0.996, 0.737, 0.18], [0.157, 0.784, 0.251]], SIGNS = ["xmark", "minus", "arrow.up.left.and.arrow.down.right"];
 
@@ -57,6 +60,7 @@ const refused = new Map();                                    // app -> its wind
 const places = new Map();                                     // app -> where its window was last
 const strange = new Set();                                    // windows that are not as they are known, left as they are
 const talks = new Map();                                      // app -> its latest chats, the newest first, see told()
+let pack = null, used = 0;                                    // the folder, see gather(); when the icons were used last
 let stage = null;                                             // the chat that is open below its icon: { r, back, order, now, under }
 let lead = null, holder = null, gave = 0, locked = false, keyTop = null, failed = "", vietnamese = true;
 
@@ -345,8 +349,9 @@ function front(r) {                                           // as in iPadOS on
   if (holder && holder.r !== r) release();
   known.forEach(o => {
     o.dots.forEach(dot => dot.view.setBackgroundColor_(o === r ? paint(dot.rgb) : color("systemGray2Color")));
-    if (o.away) o.place.bringSubviewToFront_(o.chip);
+    if (o.away && !o.packed) o.place.bringSubviewToFront_(o.chip);
   });
+  if (pack) lift();
 }
 
 // ---- opening, putting away, closing ----
@@ -483,7 +488,7 @@ function appear(view, seen) {                                 // a new window of
   show(r, firstPlace(r, seen ? { x: f[0], y: f[1], s: f[2] / W } : null), rect);
 }
 function chipAt(r, side, y) {                                 // beside no other icon that has been put away
-  const a = area(r), taken = [...known.values()].filter(o => o !== r && o.away && o.side === side).map(o => o.chipY);
+  const a = area(r), taken = [...[...known.values()].filter(o => o.away && !o.packed), pack].filter(o => o && o !== r && o.side === side).map(o => o.chipY);
   let to = clamp(y, a.t + CHIP / 2, a.b - CHIP / 2 - 20);
   for (let i = 0; i < 12 && taken.some(t => Math.abs(t - to) < CHIP + 8); i++) { to += CHIP + 10; if (to > a.b - CHIP / 2) to = a.t + CHIP / 2; }
   return [side ? a.r - CHIP / 2 : a.l + CHIP / 2, to];
@@ -494,7 +499,7 @@ function putAway(r, side, y, speed) {
   r.before = null;
   r.keep = within(r, r.start || r.g);
   const [x, cy] = chipAt(r, side, y), picture = face(r), rect = [x - CHIP / 2, cy - CHIP / 2, CHIP, CHIP];
-  r.away = true; r.side = side; r.chipY = cy; r.open = false; r.turn++;
+  r.away = true; r.side = side; r.chipY = cy; r.open = false; r.turn++; used = Date.now();
   if (!r.chip) chip(r);
   count(r);
   r.chip.setCenter_([x, cy]);
@@ -524,6 +529,7 @@ function chip(r) {
   r.icon.setUserInteractionEnabled_(true);
   const l = r.icon.layer();
   l.setShadowOpacity_(0.3); l.setShadowRadius_(9); l.setShadowOffset_([0, 4]);
+  l.setMinificationFilter_("trilinear");                      // it gets very small in the folder
   r.chip.addSubview_(r.icon);
   gesture("UITapGestureRecognizer", "back", r.icon, r);
   gesture("UIPanGestureRecognizer", "carry", r.icon, r);
@@ -551,61 +557,72 @@ function chip(r) {
 function count(r) {
   const n = unread(r.id), was = r.n;
   if (!r.chip || n === was) return;
+  const inside = r.packed && pack && !pack.open;
   r.n = n;
-  if (!n) { hush(r); return fade(0.2, () => r.count.setAlpha_(0)); }
+  if (!n) { hush(r); fade(0.2, () => r.count.setAlpha_(0)); return tally(); }
   const text = n > 99 ? "99+" : String(n), w = 13 + 9 * text.length;
   r.digits.setText_(text);
   middleOf(r.count, [76 - w, 3, w, 22]);                      // (on the right side there is no room for more)
   r.digits.setFrame_([0, 0, w, 22]);
-  r.count.setAlpha_(1);
+  r.count.setAlpha_(inside ? 0 : 1);
+  tally();
+  if (inside) { if (n > was && !pack.hold) { pack.view.setTransform_([1.12, 0, 0, 1.12, 0, 0]); spring(0.42, 0.45, () => pack.view.setTransform_(ONE)); } return; }
   if (was && n > was && r.away && !r.hold) { r.icon.setTransform_([1.14, 0, 0, 1.14, 0, 0]); spring(0.42, 0.45, () => r.icon.setTransform_(ONE)); }
 }
 // The badge grows into the message, white on red, and after a while back into its number. In a view of its own: what reaches
 // beyond the icon would get no touches there.
 const PEEK = 300;                                             // as wide as it gets
 function peek(r, t) {
-  if (!r.away || !r.chip || r.busy || r.hold || r.aside || locked || (list && list.r === r)) return;
+  if (!r.away || !r.chip || r.busy || r.hold || r.aside || locked || (list && list.r === r) || (r.packed && pack && (pack.open || pack.hold))) return;
   const text = t.name + (pref("words") ? ": " + (t.text || say("Tin nhắn mới", "New message")) : "");
   let n = r.note;
   if (!n) {
-    n = r.note = { view: box(peekSeed(r)), label: null, t, turn: 0 };
+    n = r.note = { view: box(peekSeed(r)), label: null, t, turn: 0, mark: null };
     n.view.setBackgroundColor_(color("systemRedColor"));
     n.view.setClipsToBounds_(true);
     round(n.view, 11);
     gesture("UITapGestureRecognizer", "peek", n.view, r);
+    if (r.packed) {                                           // out of the folder: whose message it is
+      n.mark = make("UIImageView").initWithImage_(iconOf(r.id));
+      n.mark.setFrame_([7, 4, 18, 18]); n.mark.setAlpha_(0);
+      n.mark.layer().setMinificationFilter_("trilinear");
+      n.view.addSubview_(n.mark);
+    }
     r.place.addSubview_(n.view);
   }
   r.place.bringSubviewToFront_(n.view);
   const old = n.label, l = n.label = label(14, 0.3, color("whiteColor"), [0, 0, 10, 10], text), turn = ++n.turn;
   n.t = t;
   l.setNumberOfLines_(2);
-  const size = l.sizeThatFits_([PEEK - 22, 60]), w = clamp(Math.ceil(size[0]), 12, PEEK - 22) + 22, h = Math.max(Math.ceil(size[1]), 17) + 9;
-  l.setFrame_([11, 0, w - 22, h]);
+  const room = n.mark ? 19 : 0, size = l.sizeThatFits_([PEEK - 22 - room, 60]), w = clamp(Math.ceil(size[0]), 12, PEEK - 22 - room) + 22 + room, h = Math.max(Math.ceil(size[1]), 17) + 9;
+  l.setFrame_([11 + room, 0, w - 22 - room, h]);
   l.setAlpha_(0);
   n.view.addSubview_(l);
   n.h = h;
   if (old) { fade(0.12, () => old.setAlpha_(0)); after(0.2, () => guarded("badge", () => old.removeFromSuperview())); }
   spring(0.44, 0.78, () => { middleOf(n.view, peekAt(r, w, h)); n.view.layer().setCornerRadius_(Math.min(h / 2, 15)); });
-  fade(0.18, () => l.setAlpha_(1), 0.1);
+  fade(0.18, () => { l.setAlpha_(1); if (n.mark) { n.mark.setCenter_([16, h / 2]); n.mark.setAlpha_(1); } }, 0.1);
   after(clamp(3.2 + text.length * 0.035, 4, 7), () => guarded("badge", () => { if (r.note === n && n.turn === turn) hush(r); }));
 }
+const anchor = r => (r.packed && pack ? pack.view : r.chip).center();           // where its icon is, or the folder it is in
 function peekSeed(r) {                                        // the badge as it is
-  const [x, y] = r.chip.center(), w = r.n ? r.count.bounds()[2] : 22;
+  const [x, y] = anchor(r), inside = r.packed && pack, w = inside ? (pack.n ? pack.count.bounds()[2] : 22) : r.n ? r.count.bounds()[2] : 22;
+  if (inside) return [x + 35 - w, y - 42, w, 22];
   return stage ? [x + (stage.r.side ? -SMALL / 2 - 22 : SMALL / 2), y - 11, 22, 22] : [x + 35 - w, y - 38, w, 22];
 }
 function peekAt(r, w, h) {                                    // from the badge away from the side of the screen, and upwards; above a chat: beside the icon
-  const [x, y] = r.chip.center(), seed = peekSeed(r);
+  const [x, y] = anchor(r), seed = peekSeed(r);
   if (stage) return [stage.r.side ? x - SMALL / 2 - 6 - w : x + SMALL / 2 + 6, y - h / 2, w, h];
   return [r.side ? seed[0] + seed[2] - w : seed[0], y - 16 - h, w, h];
 }
 function hush(r, now) {                                       // now: the icon is on its way already
   const n = r.note;
   if (!n) return;
-  r.note = null;
+  r.note = null; used = Date.now();
   owners.delete(key(n.view));
   n.view.setUserInteractionEnabled_(false);
   if (now) { fade(0.12, () => n.view.setAlpha_(0)); return after(0.2, () => guarded("badge", () => n.view.removeFromSuperview())); }
-  fade(0.1, () => n.label.setAlpha_(0));
+  fade(0.1, () => { n.label.setAlpha_(0); if (n.mark) n.mark.setAlpha_(0); });
   spring(0.36, 0.9, () => { middleOf(n.view, peekSeed(r)); n.view.layer().setCornerRadius_(11); });
   fade(0.12, () => n.view.setAlpha_(0), r.n ? 0.26 : 0.14);
   after(0.45, () => guarded("badge", () => n.view.removeFromSuperview()));
@@ -613,13 +630,15 @@ function hush(r, now) {                                       // now: the icon i
 function badge(r, shown) {
   hush(r, true);
   const turn = ++r.turn;
+  r.edit = shown;
   if (shown) { r.badge.setHidden_(false); r.badge.setTransform_([0.4, 0, 0, 0.4, 0, 0]); tick(1); after(4, () => { if (r.turn === turn && r.away) badge(r, false); }); }
   spring(0.34, 0.7, () => { r.badge.setAlpha_(shown ? 1 : 0); r.badge.setTransform_(shown ? [1, 0, 0, 1, 0, 0] : [0.4, 0, 0, 0.4, 0, 0]); });
   if (!shown) after(0.3, () => guarded("badge", () => { if (r.turn === turn) r.badge.setHidden_(true); }));
 }
 function comeBack(r, coming) {                                // coming: MilkyWay is already at it
   if (!r.away || r.busy || !wake(r, coming)) return;
-  const [x, y] = r.chip.center(), g = within(r, r.keep || r.g || firstPlace(r));
+  const [x, y] = anchor(r), g = within(r, r.keep || r.g || firstPlace(r));
+  if (r.packed) scatter(r);
   r.turn++;
   r.rest[r.way] = g;
   r.chip.setAlpha_(0); r.chip.setHidden_(true); r.badge.setHidden_(true); r.badge.setAlpha_(0);
@@ -753,6 +772,7 @@ function drop(r) {
   owners.forEach((o, k) => { if (o === r) owners.delete(k); });
   if (r.view) dressed.delete(key(r.view));
   if (known.get(r.id) === r) known.delete(r.id);
+  if (r.packed) repack();
   if (lead === r) { lead = null; const next = [...known.values()].reverse().find(o => !o.away); if (next) front(next); }
 }
 function close(r, to) {                                       // to: thrown up with the home bar, { x, y, s }
@@ -766,7 +786,9 @@ function close(r, to) {                                       // to: thrown up w
   if (onStage(r)) clear(r);
   hush(r, true);
   fade(0.1, () => { r.tools.setAlpha_(0); r.shade.setAlpha_(0); });
-  if (r.away) spring(0.3, 0.9, () => { r.chip.setAlpha_(0); r.chip.setTransform_([0.5, 0, 0, 0.5, 0, 0]); });
+  const k = (r.packed || r.tiny ? MINI / CHIP : 1) / 2;
+  if (r.packed) repack();
+  if (r.away) { spring(0.3, 0.9, () => { r.chip.setAlpha_(0); r.chip.setTransform_([k, 0, 0, k, 0, 0]); }); }
   else spring(0.36, 1, () => lay(r, to || { x: r.g.x + W * r.g.s * 0.07, y: r.g.y + H * r.g.s * 0.07, s: r.g.s * 0.86 }));
   fade(0.2, () => r.card.setAlpha_(0), to ? 0.06 : 0);
   after(0.3, () => guarded("close", () => { press(r); drop(r); }));
@@ -848,7 +870,8 @@ function lineUp() {                                           // the icons besid
 }
 function expand(r) {
   if (!r.away || r.busy || onStage(r) || !wake(r)) return;
-  const [x, y] = r.chip.center(), size = stage ? SMALL : CHIP, before = stage, picture = face(r);
+  const [x, y] = anchor(r), size = stage ? SMALL : CHIP, before = stage, picture = face(r);
+  if (pack) scatter(r, null, true);                           // (they line up)
   if (!before) {
     const a = area(r), back = box([0, 0, a.w, a.h]);
     back.setBackgroundColor_(paint([0, 0, 0], 0.4));
@@ -874,7 +897,7 @@ function expand(r) {
   lead = null;
   front(r);
   const fresh = stage;
-  if (!before) { const stop = every(0.2, () => { if (stage !== fresh) return stop(); guarded("keyboard", feel); }); }
+  attend();
   guarded("keyboard", () => under(LOOK()));
   spring(0.48, 0.86, () => { tall(r); r.shade.setAlpha_(1); lineUp(); });
   fade(0.2, () => picture.setAlpha_(0), 0.06);
@@ -896,7 +919,7 @@ function shrink(r, to, size) {                                // its card, into 
 function clear(held) {                                        // the icons go back to where they were; held: not this one
   const { back, order } = stage;
   known.forEach(o => hush(o, true));
-  stage = null;
+  stage = null; used = Date.now();
   owners.delete(key(back));
   back.setUserInteractionEnabled_(false);
   fade(0.22, () => back.setAlpha_(0));
@@ -979,9 +1002,20 @@ function unbin(r) {                                           // the icon went a
   r.bin = r.hold = null;
   if (b) b.view.removeFromSuperview();
 }
-function carried(r, pan, state) {
-  if (!r.away) return unbin(r);
-  if (state === 1) { fold(); hush(r, true); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); if (stage) collapse(r); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
+function carried(r, pan, state) {                             // r: a window in its icon, or the folder
+  const pile = r === pack, seat = at => pile ? settle(at) : r.chip.setCenter_(at);
+  if (!pile && !r.away) return unbin(r);
+  if (state === 1) {
+    fold();
+    if (pile) { shutPack(); known.forEach(o => hush(o, true)); } else { hush(r, true); if (r.badge.alpha() > 0) badge(r, false); }
+    r.hold = (pile ? r.view : r.chip).center();
+    if (r.packed) scatter(r, r);                              // taken out of the open folder
+    if (stage) collapse(r);
+    r.bin = null;
+    guarded("bin", () => { r.bin = bin(r); });
+    pan.call("setTranslation:inView:", [0, 0], r.place);
+    spring(0.3, 0.7, () => (pile ? r.view : r.icon).setTransform_([1.08, 0, 0, 1.08, 0, 0]));
+  }
   if (!r.hold) return;
   const b = r.bin;
   if (state <= 2) {
@@ -989,8 +1023,8 @@ function carried(r, pan, state) {
     if (b && b.full ? far > 96 : far < 66) {                       // it draws the icon in, and holds it a little
       b.full = !b.full;
       if (b.full) tick(1);
-      spring(0.3, 0.72, () => { r.chip.setCenter_(b.full ? b.at : at); b.view.setTransform_(b.full ? [1.22, 0, 0, 1.22, 0, 0] : ONE); });
-    } else if (!b || !b.full) r.chip.setCenter_(at);
+      spring(0.3, 0.72, () => { seat(b.full ? b.at : at); b.view.setTransform_(b.full ? [1.22, 0, 0, 1.22, 0, 0] : ONE); });
+    } else if (!b || !b.full) seat(at);
     return;
   }
   r.bin = null;
@@ -999,15 +1033,16 @@ function carried(r, pan, state) {
     spring(0.36, 1, () => b.view.setTransform_(into ? [0.3, 0, 0, 0.3, 0, 0] : [1, 0, 0, 1, 0, 140]));
     fade(0.2, () => b.view.setAlpha_(0), 0.08);
     after(0.4, () => guarded("bin", () => b.view.removeFromSuperview()));
-    if (into) { r.hold = null; return shut(r); }
+    if (into) { r.hold = null; if (!pile) return shut(r); const all = r.of; scatter(null, null, true); return all.forEach(o => { o.tiny = true; shut(o); }); }
   }
-  const [vx, vy] = pan.call("velocityInView:", r.place), [x, y] = r.chip.center(), a = area(r);
+  const [vx, vy] = pan.call("velocityInView:", r.place), [x, y] = (pile ? r.view : r.chip).center(), a = area(r);
   r.hold = null;
   r.side = x + vx * 0.14 > a.w / 2 ? 1 : 0;
   const to = chipAt(r, r.side, y + vy * 0.14), dx = to[0] - x, dy = to[1] - y, way = Math.hypot(dx, dy);
   r.chipY = to[1];
   if (!a.way) spot = { side: r.side, y: to[1] };
-  spring(0.44, 0.76, () => { r.chip.setCenter_(to); r.icon.setTransform_([1, 0, 0, 1, 0, 0]); }, way > 2 ? clamp((vx * dx + vy * dy) / way / way, 0, 24) : 0);
+  if (pile) r.of.forEach(o => { o.side = r.side; });
+  spring(0.44, 0.76, () => { seat(to); (pile ? r.view : r.icon).setTransform_(ONE); }, way > 2 ? clamp((vx * dx + vy * dy) / way / way, 0, 24) : 0);
   after(0.2, () => tick(3));
 }
 function bin(r) {                                             // where an icon is let go of to close it
@@ -1018,7 +1053,7 @@ function bin(r) {                                             // where an icon i
   view.setUserInteractionEnabled_(false);
   view.setTransform_([1, 0, 0, 1, 0, 140]);
   r.place.addSubview_(view);
-  r.place.bringSubviewToFront_(r.chip);
+  if (r === pack) lift(); else r.place.bringSubviewToFront_(r.chip);
   spring(0.42, 0.78, () => view.setTransform_(ONE));
   return { view, at, full: false };
 }
@@ -1037,6 +1072,10 @@ function tapped(r, tap) {
 function touched(name, g) {
   const r = owners.get(key(g.view())), state = g.call("state");
   if (!r || (r.busy && !r.start)) return;
+  used = Date.now();
+  if (name === "pile") { if (state === 3 && r === pack) { if (r.open) shutPack(); else unpack(); } return; }
+  if (name === "hold") { if (r === pack) reach(r, g, state); return; }
+  if (name === "shut") { if (state === 1 || state === 3) shutPack(); return; }
   if (name === "move") return moved(r, g, state);
   if (name === "size") return sized(r, g, state);
   if (name === "home") return homed(r, g, state);
@@ -1153,6 +1192,7 @@ function bubble(id) {                                         // it comes in fro
     r.chip.setCenter_([x + (r.side ? 90 : -90), y]);
     r.chip.setTransform_([0.6, 0, 0, 0.6, 0, 0]);
     count(r);
+    used = Date.now();
     spring(0.5, 0.7, () => { r.chip.setCenter_([x, y]); r.chip.setTransform_(ONE); });
     if (stage) spring(0.46, 0.8, lineUp);
     const t = due.get(id);
@@ -1190,7 +1230,230 @@ function choose(r, t, small) {                                // t: a chat, or n
   }
   if (there) after(0.25, () => guarded("chat", () => deliver(r)));
 }
+// ---- the folder ----
+// What nobody has used for three seconds goes together into one icon, as a folder on the Home Screen: glass, and on it the icons,
+// small. They are the same views as before, only smaller, and take no touches there. Held, or tapped, the folder opens beside
+// itself. From there the finger that holds it goes on to an app and lets go, or another tap chooses one. Then each icon is at a
+// place of its own again, the chosen one where the folder was, with its chats beside it; and after three seconds without use …
+const calm = () => !stage && !list && !locked && !(pack && (pack.open || pack.hold)) && [...known.values()].every(r => !r.away || !(r.hold || r.note || r.edit || r.busy));
+const idle = r => r.away && !!r.chip && !r.busy && !r.aside;
+function gather() {
+  const all = [...known.values()].filter(idle), fresh = all.filter(r => !r.packed);
+  if (all.length < 2 || !fresh.length) return;
+  const first = !pack;
+  if (first) {
+    const one = all[0], p = { of: [], place: one.place, side: spot.y ? spot.side : one.side, chipY: 0, way: area(one).way, n: 0, open: null, hold: null, bin: null }, a = area(p);
+    p.chipY = clamp(spot.y || one.chipY, a.t + CHIP / 2, a.b - CHIP / 2 - 20);
+    p.view = make("SBFTouchPassThroughView").initWithFrame_([0, 0, CHIP + 24, CHIP + 24]);
+    p.tile = catcher(box([12, 12, CHIP, CHIP]));
+    round(p.tile, 15);
+    p.glass = glass(15);
+    p.glass.setFrame_([0, 0, CHIP, CHIP]);
+    p.glass.setUserInteractionEnabled_(false);
+    p.cross = picture("xmark", 17, 6, color("secondaryLabelColor"), [0, 0, CHIP, CHIP]);
+    p.cross.setAlpha_(0);
+    p.glass.contentView().addSubview_(p.cross);
+    p.tile.addSubview_(p.glass);
+    p.view.addSubview_(p.tile);
+    gesture("UITapGestureRecognizer", "pile", p.tile, p);
+    gesture("UIPanGestureRecognizer", "carry", p.tile, p);
+    gesture("UILongPressGestureRecognizer", "hold", p.tile, p).setMinimumPressDuration_(0.28);
+    p.tile.setIsAccessibilityElement_(true);
+    p.tile.setAccessibilityLabel_(say("Bong bóng chat", "Chat bubbles"));
+    p.count = box([0, 0, 22, 22]);
+    p.count.setBackgroundColor_(color("systemRedColor"));
+    p.count.setUserInteractionEnabled_(false);
+    p.count.setAlpha_(0);
+    p.count.layer().setCornerRadius_(11);
+    p.digits = label(13.5, 0.3, color("whiteColor"), [0, 0, 22, 22]);
+    p.digits.setTextAlignment_(1);
+    p.count.addSubview_(p.digits);
+    [p.view, p.count].forEach(v => p.place.addSubview_(v));
+    const at = [p.side ? a.r - CHIP / 2 : a.l + CHIP / 2, p.chipY];
+    p.view.setCenter_(at); p.count.setCenter_([at[0] + 24, at[1] - 31]);
+    p.view.setTransform_([0.6, 0, 0, 0.6, 0, 0]); p.view.setAlpha_(0);
+    pack = p;
+  }
+  fresh.forEach(r => { r.packed = true; r.side = pack.side; r.chip.setUserInteractionEnabled_(false); });
+  pack.of = all;
+  lift();
+  tally();
+  fade(0.2, () => pack.view.setAlpha_(1));
+  spring(0.5, 0.84, () => { arrange(); pack.view.setTransform_(ONE); });
+  if (first) log("MilkyWay Fix: a folder for", all.length, "bubbles");
+}
+function lift() {                                             // one above the other, as they belong
+  const p = pack, o = p.open;
+  [...(o ? [o.back, o.plate] : []), p.view, ...p.of.map(r => r.chip), p.count].forEach(v => p.place.bringSubviewToFront_(v));
+}
+function settle(at) {                                         // the closed folder, with all that is in it
+  const p = pack, k = MINI / CHIP;
+  p.view.setCenter_(at);
+  p.count.setCenter_([at[0] + 35 - p.count.bounds()[2] / 2, at[1] - 31]);                  // (higher than on an icon: it would hide the third one in the folder)
+  p.of.forEach((r, i) => {
+    const n = Math.min(i, 8);
+    r.chip.setCenter_([at[0] + (n % 3 - 1) * (MINI + GAP), at[1] + (Math.floor(n / 3) - 1) * (MINI + GAP)]);
+    r.chip.setTransform_([k, 0, 0, k, 0, 0]);
+    r.chip.setAlpha_(i > 8 ? 0 : 1);
+  });
+}
+function grid(p) {                                            // the open folder: beside itself, its first row as high as it is
+  const a = area(p), n = p.of.length, cols = n === 4 ? 2 : Math.min(n, 3), rows = Math.ceil(n / cols), w = cols * CELL[0] + 14, h = rows * CELL[1] + 14;
+  const x = p.side ? a.r - CHIP - 10 - w : a.l + CHIP + 10, y = clamp(p.chipY - CHIP / 2 - 14, a.t, a.b - h);
+  return { x, y, w, h, cells: p.of.map((r, i) => [x + 7 + CELL[0] * (i % cols + 0.5), y + 14 + CHIP / 2 + CELL[1] * Math.floor(i / cols)]) };
+}
+function arrange() {
+  const p = pack, o = p.open, a = area(p);
+  p.cross.setAlpha_(o ? 1 : 0);
+  p.count.setAlpha_(p.n && !o ? 1 : 0);
+  p.of.forEach(r => { r.count.setAlpha_(o && r.n ? 1 : 0); r.icon.layer().setShadowOpacity_(o ? 0.14 : 0); });
+  if (!o) return settle(p.hold ? p.view.center() : [p.side ? a.r - CHIP / 2 : a.l + CHIP / 2, p.chipY]);
+  const g = o.grid = grid(p);
+  p.view.setCenter_([p.side ? a.r - CHIP / 2 : a.l + CHIP / 2, p.chipY]);
+  o.plate.setBounds_([0, 0, g.w, g.h]);
+  o.plate.setCenter_([g.x + g.w / 2, g.y + g.h / 2]);
+  o.plate.setTransform_(ONE);
+  p.of.forEach((r, i) => {
+    r.chip.setCenter_(g.cells[i]); r.chip.setTransform_(ONE); r.chip.setAlpha_(1);
+    o.names.get(r).setCenter_([g.cells[i][0] - g.x, g.cells[i][1] - g.y + CHIP / 2 + 13]);
+  });
+}
+function tally() {                                            // all that is new in it
+  const p = pack;
+  if (!p) return;
+  const n = p.of.reduce((sum, r) => sum + (r.n || 0), 0);
+  if (n && n !== p.n) {
+    const text = n > 99 ? "99+" : String(n), w = 13 + 9 * text.length, [x, y] = p.view.center();
+    p.digits.setText_(text);
+    p.digits.setFrame_([0, 0, w, 22]);
+    middleOf(p.count, [x + 35 - w, y - 42, w, 22]);
+  }
+  p.n = n;
+  fade(0.2, () => p.count.setAlpha_(n && !p.open ? 1 : 0));
+}
+function unpack() {                                           // open it
+  const p = pack;
+  if (!p || p.open || p.hold || locked) return;
+  fold();
+  known.forEach(r => hush(r, true));
+  const a = area(p), o = { back: catcher(box([0, 0, a.w, a.h])), plate: glass(30), names: new Map(), front: frontApp(), over: null, grid: null }, effect = o.plate.effect();
+  try {
+    for (const type of ["UITapGestureRecognizer", "UIPanGestureRecognizer"]) gesture(type, "shut", o.back, p);
+    p.of.forEach(r => {
+      const l = label(12.5, 0, color("labelColor"), [0, 0, CELL[0] - 6, 17], nameOf(r.id));
+      l.setTextAlignment_(1); l.setAlpha_(0);
+      o.plate.contentView().addSubview_(l);
+      o.names.set(r, l);
+      r.chip.setUserInteractionEnabled_(true);
+    });
+    const g = grid(p);
+    o.plate.setBounds_([0, 0, g.w, g.h]);
+    o.plate.setCenter_(p.view.center());
+    o.plate.setTransform_([0.18, 0, 0, 0.18, 0, 0]);
+    o.plate.setEffect_(null);
+    [o.back, o.plate].forEach(v => p.place.addSubview_(v));
+    p.open = o;
+    lift();
+    spring(0.42, 0.8, () => { arrange(); o.plate.setEffect_(effect); });
+    fade(0.18, () => o.names.forEach(l => l.setAlpha_(1)), 0.1);
+  } catch (e) {                                               // never leave behind what takes all touches
+    [o.back, o.plate].forEach(v => v.removeFromSuperview());
+    owners.delete(key(o.back));
+    p.open = null;
+    log("MilkyWay Fix: the folder stays closed:", String(e));
+    return scatter();
+  }
+  tick(1);
+}
+function plateAway(p) {                                       // what its opening has laid over the screen
+  const o = p.open;
+  if (!o) return;
+  p.open = null;
+  owners.delete(key(o.back));
+  o.back.removeFromSuperview();
+  o.plate.setUserInteractionEnabled_(false);
+  if (o.over) { const { icon } = o.over; spring(0.3, 0.8, () => icon.setTransform_(ONE)); }
+  fade(0.1, () => o.names.forEach(l => l.setAlpha_(0)));
+  spring(0.32, 1, () => { o.plate.setCenter_(p.view.center()); o.plate.setTransform_([0.18, 0, 0, 0.18, 0, 0]); o.plate.setEffect_(null); });
+  after(0.28, () => guarded("folder", () => o.plate.removeFromSuperview()));
+}
+function shutPack() {                                         // all back into it
+  const p = pack;
+  if (!p || !p.open) return;
+  used = Date.now();
+  plateAway(p);
+  p.of.forEach(r => { r.chip.setUserInteractionEnabled_(false); if (r.edit) badge(r, false); });
+  spring(0.4, 0.88, arrange);
+}
+function reach(p, g, state) {                                 // the finger that holds it
+  const [x, y] = g.call("locationInView:", p.place);
+  if (state === 1) { p.from = [x, y]; return unpack(); }
+  const o = p.open;
+  if (!o) return;
+  if (p.from && Math.hypot(x - p.from[0], y - p.from[1]) > 14) p.from = null;                  // (it only shook)
+  const { grid: f } = o, near = !p.from && x > f.x - 12 && x < f.x + f.w + 6 && y > f.y - 14 && y < f.y + f.h + 14, far = i => Math.hypot(f.cells[i][0] - x, f.cells[i][1] + 8 - y);
+  const i = near ? p.of.reduce((best, r, n) => far(n) < far(best) ? n : best, 0) : -1, r = i < 0 || far(i) > 60 ? null : p.of[i], was = o.over;
+  if (r !== was && state <= 2) {
+    o.over = r;
+    if (r) tick(0);
+    spring(0.28, 0.7, () => { if (was) was.icon.setTransform_(ONE); if (r) r.icon.setTransform_([1.18, 0, 0, 1.18, 0, 0]); });
+  }
+  if (state === 3 && r) take(r);
+}
+function take(r) {                                            // an app was chosen in it
+  const all = talks.get(r.id) || [], how = pref("tap");
+  scatter(r);
+  if (!all.length || how === "Mở ứng dụng") return choose(r, null, !unread(r.id) && !r.big);
+  if (how === "Mở đoạn mới nhất") return choose(r, all[0]);
+  unfold(r);
+}
+function scatter(first, held, still) {                        // no folder any more: each icon at a place of its own, first where it was; held: a finger has that one; still: others place them
+  const p = pack;
+  if (!p) return;
+  const all = p.of.filter(r => r.packed && r.chip).sort((a, b) => (b === first) - (a === first));
+  used = Date.now();
+  unbin(p);
+  plateAway(p);
+  pack = null;
+  owners.forEach((o, k) => { if (o === p) owners.delete(k); });
+  p.tile.setUserInteractionEnabled_(false);
+  all.forEach(r => { r.side = p.side; r.chipY = chipAt(r, p.side, p.chipY)[1]; r.packed = false; r.chip.setUserInteractionEnabled_(!r.aside); hush(r, true); });
+  const a = area(p), x = p.side ? a.r - CHIP / 2 : a.l + CHIP / 2;
+  spring(0.46, 0.8, () => all.forEach(r => {
+    r.count.setAlpha_(r.n ? 1 : 0);
+    r.icon.layer().setShadowOpacity_(0.3);
+    if (still || r.busy) return;
+    if (r !== held) r.chip.setCenter_([x, r.chipY]);
+    r.chip.setTransform_(ONE);
+    r.chip.setAlpha_(r.aside ? 0 : 1);
+  }));
+  fade(0.16, () => { p.view.setAlpha_(0); p.count.setAlpha_(0); });
+  after(0.3, () => guarded("folder", () => [p.view, p.count].forEach(v => v.removeFromSuperview())));
+}
+function repack() {                                           // one of them has gone, or its app is open below
+  const p = pack;
+  if (!p) return;
+  p.of = p.of.filter(r => {
+    if (r.packed && known.get(r.id) === r && idle(r)) return true;
+    r.packed = false; r.lost = true;
+    const l = p.open && p.open.names.get(r);
+    if (l) l.setAlpha_(0);
+    return false;
+  });
+  if (p.of.length < 2) return scatter();
+  tally();
+  spring(0.42, 0.86, arrange);
+}
+function tear() {                                             // at once: the window it lies in goes, or the tweak is switched off
+  const p = pack;
+  if (!p) return;
+  pack = null;
+  [p.view, p.count, ...(p.open ? [p.open.back, p.open.plate] : []), ...(p.bin ? [p.bin.view] : [])].forEach(v => v.removeFromSuperview());
+  p.of.forEach(r => { r.packed = false; });
+}
+
 function poked(r) {                                           // the icon at the side was tapped
+  if (r.packed) return take(r);
   if (list && list.r === r) return fold();
   const all = talks.get(r.id) || [], how = pref("tap");
   if (stage) return onStage(r) ? collapse() : choose(r, unread(r.id) ? all[0] : null);
@@ -1289,7 +1552,7 @@ function refill() {                                           // something new w
 function fold() {
   const l = list;
   if (!l) return;
-  list = null;
+  list = null; used = Date.now();
   l.keys.forEach(k => owners.delete(k));
   l.back.removeFromSuperview();
   fade(0.1, () => l.page.setAlpha_(0));
@@ -1355,11 +1618,11 @@ function dodge(r) {
     const y = Math.max(area(r).t, keyTop * (1 - r.g.s));
     if (r.g.y <= y + 1) return;
     if (r.before === null) r.before = r.g;
-    spring(0.4, 0.95, () => put(r, { x: r.g.x, y, s: r.g.s }));
+    spring(0.25, 1, () => put(r, { x: r.g.x, y, s: r.g.s }));
   } else if (r.before !== null) {
     const g = r.before;
     r.before = null;
-    spring(0.42, 0.95, () => put(r, within(r, { x: r.g.x, y: g.y, s: r.g.s })));
+    spring(0.32, 1, () => put(r, within(r, { x: r.g.x, y: g.y, s: r.g.s })));
   }
 }
 function keyboardAt(up, frame) {                              // what iOS tells
@@ -1372,6 +1635,21 @@ function keyboardAt(up, frame) {                              // what iOS tells
 // keyboard at a point of the screen, as jinsb's ClipLog does it, and where it begins.
 const INSIDE = "pointInScreenFixedCoordinateSpace:isInsideKeyboardContentOnDisplay:", LOOK = () => H - 150;
 let heardTop = null, heardAt = 0, felt = null, missed = 0, noted = "", sense, display = null;            // sense: who answers; null: nobody
+// A keyboard comes up in a quarter of a second, and it nearly always ends where the last one did. So as soon as there is one, the
+// window goes to that place with it, and does not wait until the keyboard stands still; and then it is measured.
+const PULSE = 0.07;
+let pulse = false, settled = 0, guessed = 0, felt0 = null, checked = 0;                 // settled: where the last one began; guessed: since when it is only a guess
+function attend() {                                           // while one could type in a window
+  if (pulse || !watching()) return;
+  pulse = true;
+  let n = 0;
+  const stop = every(PULSE, () => {
+    if (n++ % 5 || watching()) { if (on && !(lead && lead.start)) guarded("keyboard", () => feel(true)); return; }            // (not while a window is being moved)
+    pulse = false;
+    stop();
+  });
+}
+const vanished = () => { const now = Date.now(); if (!missed) missed = now; return now - missed >= 120; };                // not at the first look without it
 const watching = () => on && !locked && !!host && (stage ? !area(stage.r).way : [...known.values()].some(r => !r.away && !r.busy && r.view && !area(r).way));
 function under(y) {
   if (sense === undefined) {
@@ -1383,30 +1661,42 @@ function under(y) {
   }
   return !!sense && !!sense.call(INSIDE, [W / 2, y], display);
 }
-function feel() {
-  if (!watching()) return;
+function feel(sure) {
+  if (!sure && !watching()) return;
   const y = LOOK();
   if (!under(y)) {
     felt = null;
-    if (sense && keyTop !== null && ++missed > 1) keysAt(null);
+    felt0 = null;
+    if (sense && keyTop !== null && vanished()) keysAt(null);
     return;
   }
   missed = 0;
-  if (felt !== null && keyTop !== null && keyTop <= felt && felt - keyTop < 70 && under(felt + 5) && !under(felt - 5)) return;       // as before
+  if (!guessed && felt !== null && keyTop !== null && Date.now() - checked < 300) return;
+  checked = Date.now();
+  if (!guessed && felt !== null && keyTop !== null && keyTop <= felt && felt - keyTop < 70 && under(felt + 5) && !under(felt - 5)) return;       // as before
   let low = y, high = H * 0.3;
   if (under(high)) return;                                    // no keyboard is that large
   while (low - high > 1) { const m = (low + high) / 2; if (under(m)) low = m; else high = m; }
   felt = Math.floor(low);
+  const still = felt0 !== null && Math.abs(felt - felt0) < 1.5, before = settled || Math.round(H * (1 - KEYBOARD));
+  felt0 = felt;
+  if ((keyTop === null || guessed) && felt > before + 2 && !still && Date.now() - (guessed || Date.now()) < 500) {          // it is on its way up
+    if (!guessed) guessed = Date.now();
+    return keysAt(before, true);
+  }
+  checked = still ? Date.now() : 0;
+  if (!still && heardTop !== null && Date.now() - heardAt < 500 && felt > heardTop) return;                 // iOS has told where it goes
   const lately = heardTop !== null && Date.now() - heardAt < 4000, top = lately && heardTop < felt && felt - heardTop < 70 ? heardTop : felt;      // the row of suggestions may not count as keyboard here
   const note = top + " (asked " + felt + ", told " + (lately ? heardTop : "nothing") + ")";
   if (noted !== note) { noted = note; log("MilkyWay Fix: the keyboard begins at", note); }
   keysAt(top);
 }
-function keysAt(top) {
+function keysAt(top, guess) {
   missed = 0;
+  if (!guess) { guessed = 0; if (top !== null) settled = top; }
   if (top === keyTop) return;
   keyTop = top;
-  if (on && stage) guarded("keyboard", () => spring(0.4, 0.95, () => tall(stage.r)));
+  if (on && stage) guarded("keyboard", () => spring(0.24, 1, () => tall(stage.r)));
   if (on && pref("avoid")) known.forEach(r => guarded("keyboard", () => dodge(r)));
 }
 
@@ -1451,6 +1741,8 @@ function search() {
   if (host && key(host) === key(w)) { host = w; return true; }
   release();
   if (stage) guarded("window", () => stage.back.removeFromSuperview());
+  guarded("window", tear);
+  pack = null;
   known.clear(); dressed.clear(); owners.clear(); strange.clear();
   list = stage = null;
   host = w;
@@ -1470,7 +1762,7 @@ function look() {
   if (!on) return;
   if (!host || host.isHidden()) { release(); if (!search()) return; }
   guarded("turning", turn);
-  if (!stage) guarded("keyboard", () => { if (watching()) feel(); else if (sense && keyTop !== null && !locked && !under(LOOK()) && ++missed > 1) { felt = null; keysAt(null); } });
+  if (!stage) guarded("keyboard", () => { if (watching()) { attend(); if (!pulse) feel(); } else if (sense && keyTop !== null && !locked && !under(LOOK()) && vanished()) { felt = null; keysAt(null); } });
   const walk = (place, depth) => listed(place.subviews()).forEach(view => {
     const name = kind(view);
     if (name.startsWith("MWWindowView")) { if (!dressed.has(key(view)) && !strange.has(key(view)) && view.alpha() > 0) appear(view, true); }
@@ -1482,6 +1774,8 @@ function look() {
   let whole = null;
   waiting.forEach(id => guarded("bubble", () => { if (now === id && (whole = whole || covering()).includes(id)) seen(id); else bubble(id); }));
   if (list && (locked || list.front !== now)) fold();
+  if (pack && pack.open && (locked || pack.open.front !== now)) guarded("folder", shutPack);
+  if (known.size > 1 && pref("pack") && Date.now() - used >= REST && calm()) guarded("folder", gather);
   left = now;
   if (unsure && !now && (gone || Date.now() - looked > 6000) && alone()) clearUp();              // the chat was left over an app, and now that one is left, too; or the list was open then
   if (gone !== now && lent.has(gone)) [0.8, 2.5].forEach(s => after(s, () => guarded("sleep", () => { if (left !== gone) lull(gone); })));
@@ -1503,6 +1797,10 @@ function look() {
       hush(r, true);
       if (!r.view && !r.kept) return close(r);
       r.aside = !r.aside;
+      used = Date.now();
+      if (r.packed) repack();
+      if (!r.aside && r.lost) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; r.chip.setCenter_(to); r.chip.setTransform_(ONE); r.count.setAlpha_(r.n ? 1 : 0); r.icon.layer().setShadowOpacity_(0.3); }          // it was in the folder
+      r.lost = false;
       if (r.aside) release(r); else if (r.away) doze(r, 0.6);
       [r.card, r.shade, r.tools, r.chip].forEach(v => { if (v) v.setUserInteractionEnabled_(!r.aside); });
       fade(0.2, () => { const a = r.aside ? 0 : 1; if (r.away) r.chip.setAlpha_(a); else { r.card.setAlpha_(a); r.shade.setAlpha_(a); r.tools.setAlpha_(a); } });
@@ -1514,7 +1812,8 @@ function look() {
       if (list && list.r === r) fold();
       hush(r, true);
       if (stage) collapse();
-      if (r.away) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; spring(0.4, 0.9, () => r.chip.setCenter_(to)); } else { r.before = null; glide(r, within(r, r.rest[a.way] || r.g)); }
+      if (r.packed) { if (pack.way !== a.way) { shutPack(); pack.way = a.way; pack.chipY = chipAt(pack, pack.side, pack.chipY)[1]; spring(0.4, 0.9, arrange); } }
+      else if (r.away) { const to = chipAt(r, r.side, r.chipY); r.chipY = to[1]; spring(0.4, 0.9, () => r.chip.setCenter_(to)); } else { r.before = null; glide(r, within(r, r.rest[a.way] || r.g)); }
     } else if (!r.away && r.before === null && !near(r.g, within(r, r.g))) glide(r, within(r, r.g));
   }));
 }
@@ -1570,7 +1869,7 @@ function kept(edge, recognizer) {                             // true: this swip
 // typed into. MilkyWay has a second window for a keyboard, too, and forgets it when a window is closed. So a little later this
 // looks at what would take a finger on the Home Screen, clears it away, and writes down what it was.
 let doubt = 0, looked = 0, unsure = false, said = "", asker = "", usual = null;              // asker: whose keyboard is on the screen, as iOS has told
-const alone = () => on && !!host && !locked && !stage && !list && [...known.values()].every(r => r.away && !r.busy && !r.hold);
+const alone = () => on && !!host && !locked && !stage && !list && !(pack && (pack.open || pack.hold)) && [...known.values()].every(r => r.away && !r.busy && !r.hold);
 function clearUp() {
   const mine = ++doubt;
   unsure = true; looked = Date.now();
@@ -1589,7 +1888,7 @@ function freeUp(step) {
   }));
   safe("touches", () => { for (const at of spots()) for (let n = 0; n < 4; n++) {               // anything else in MilkyWay's window
     const v = finger(host, at), u = v && layerOf(v);
-    if (!u || strange.has(key(u)) || [...known.values()].some(r => [r.chip, r.note && r.note.view].some(x => x && key(x) === key(u)))) break;
+    if (!u || strange.has(key(u)) || [...[...known.values()].flatMap(r => [r.chip, r.note && r.note.view]), pack && pack.view].some(x => x && key(x) === key(u))) break;
     u.setUserInteractionEnabled_(false);
     u.setHidden_(true);
     found.push(kind(v) + " in " + kind(u));
@@ -1654,7 +1953,7 @@ const may = (c, sel, asEdge) => hook(c, sel, (self, orig, recognizer) => { let m
 may("SBGrabberTongue", "gestureRecognizerShouldBegin:", true) || may("SBFluidSwitcherGestureManager", "_shouldBeginBottomEdgePanGesture:", false);
 may("SBHomeGestureInteraction", "gestureRecognizerShouldBegin:", true);
 // Nobody keeps the keyboard on the Lock Screen: a passcode may need it.
-hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); if (stage) collapse(); known.forEach(r => hush(r, true)); } }); });
+hook("SBLockStateAggregator", "_updateLockState", (self, orig) => { orig(); guarded("lock", () => { locked = self.lockState() !== 0; if (locked) { release(); fold(); shutPack(); if (stage) collapse(); known.forEach(r => hush(r, true)); } }); });
 // MilkyWay's line in the menu of an app icon: in the language of the phone, and with a sign like the others.
 let sign = null;
 hook("SBSApplicationShortcutItem", "localizedTitle", (self, orig) => { const title = orig(); return on && title === "Open in Window" ? say("Mở trong cửa sổ", "Open in Window") : title; });
@@ -1696,11 +1995,12 @@ if (!source) log("MilkyWay Fix: no bubbles: this iOS tells of its notifications 
 
 onPrefs(() => guarded("settings", () => {
   if (!pref("lock")) release();
+  if (!pref("pack")) guarded("folder", () => scatter());
   gave = 0;
   talks.forEach((all, id) => { if (!pref("bubble") || !wanted(id)) { seen(id); talks.delete(id); soon(); } });
   trial();
 }));
-onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { guarded("switch", fold); guarded("switch", () => { if (stage) { stage.back.removeFromSuperview(); stage = null; } }); talks.clear(); known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
+onSwitch(value => { on = !!value; guarded("turning", () => steer(on)); if (!on) { guarded("switch", fold); guarded("switch", tear); guarded("switch", () => { if (stage) { stage.back.removeFromSuperview(); stage = null; } }); talks.clear(); known.forEach(r => guarded("switch", () => restore(r))); known.clear(); dressed.clear(); owners.clear(); lead = null; } });
 after(1.2, () => guarded("start", () => {
   scene = app().windowSceneManager().embeddedDisplayWindowScene();
   const size = scene.screen().bounds(), tongue = listed(cls("NSLocale").preferredLanguages())[0];
