@@ -11,7 +11,7 @@ https://raw.githubusercontent.com/naq209/jinsb-tweaks/main/repo.json
 | Tweak | Bản | Để làm gì |
 | --- | --- | --- |
 | [MilkyWay Fix](#milkyway-fix-011-thử-nghiệm) | 0.11 | Cửa sổ ứng dụng của MilkyWay theo kiểu iPadOS, và bong bóng chat như Android |
-| [NotchCall](#notchcall-04-thử-nghiệm) | 0.4 | Tai thỏ nở ra khi có cuộc gọi, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
+| [NotchCall](#notchcall-05-thử-nghiệm) | 0.5 | Tai thỏ nở ra khi có cuộc gọi, giữ ảnh kéo thả, hiện mã OTP, báo sạc, im lặng, âm lượng |
 | [PianoPad](#pianopad-02-thử-nghiệm) | 0.2 | Mở khoá iPhone bằng đàn piano, có mật khẩu riêng cho đàn |
 | [BadgeFix](#badgefix-01-thử-nghiệm) | 0.1 | Sửa lỗi badge đỏ phóng to che màn hình sau khi tắt Không làm phiền |
 
@@ -93,7 +93,7 @@ Có tin nhắn mới thì biểu tượng của ứng dụng nhắn tin nổi l�
 - **0.2**: làm lại toàn bộ giao diện và chuyển động; cửa sổ mở ra từ biểu tượng ứng dụng ngay khi chọn; thu nhỏ thành biểu tượng; toàn màn hình thật; xoay theo màn hình; menu bằng tiếng Việt.
 - **0.1**: cửa sổ không còn bị kẹt dưới đồng hồ; vuốt để đóng; né bàn phím.
 
-## NotchCall 0.4 (thử nghiệm)
+## NotchCall 0.5 (thử nghiệm)
 
 Tai thỏ nở ra khi có người gọi: tên người gọi, nút từ chối và nút nghe. Kiểu Dynamic Island, nhưng giữ hình tai thỏ.
 
@@ -145,6 +145,7 @@ Trong cài đặt của tweak, gạt **Gọi thử** để tai thỏ nở ra nh�
 
 ### Thay đổi
 
+- **0.5**: sao chép ảnh nhẹ hơn: ảnh được ghi ngoài luồng giao diện, mỗi lần một ảnh, và không ghi lại nếu ảnh đó vẫn đang nằm trong bộ nhớ tạm.
 - **0.4**: giữ ảnh kéo thả lên tai thỏ; mã OTP chạm để chép; nhắc rút sạc.
 - **0.3**: báo khi cắm sạc, gạt im lặng, chỉnh âm lượng.
 - **0.2**: giả lập người gọi; chuyển động mở và thu theo số đo của Dynamic Island; chữ và nút lớn dần ra từ tai thỏ.

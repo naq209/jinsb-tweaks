@@ -9,7 +9,7 @@
 // GPL-3.0. How the window is made and how touches reach a script follow Edge Launcher by Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). The springs are those of the Dynamic Island when it opens to a card and
 // folds away, as agent-island measured them in the iPhone 17 simulator, iOS 27 (https://github.com/vihAan02/agent-island, MIT).
-const VERSION = "0.4";
+const VERSION = "0.5";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "notchcall.";   // takes our gestures; the object is never set up
 const SPRING = "animateWithSpringDuration:bounce:initialSpringVelocity:delay:options:animations:completion:";        // iOS 17 and later
 const SPRING_OLD = "animateWithDuration:delay:usingSpringWithDamping:initialSpringVelocity:options:animations:completion:";
@@ -656,14 +656,8 @@ function tend() {                                             // twice a second:
 const board = () => cls("UIPasteboard").generalPasteboard();
 function reach(name) {                                        // a tap on one of its parts
   if (!shelf || (drag && drag.up)) return;
-  if (name === "copy") {
-    board().setImage_(shelf.image);
-    copied = Number(board().changeCount());
-    ui.haptic.impactOccurred();
-    ui.copySign.setImage_(glyph("checkmark"));
-    ui.copySign.setTintColor_(GREEN());
-    after(1.3, () => guarded("shelf", () => { ui.copySign.setImage_(glyph("doc.on.doc")); ui.copySign.setTintColor_(color("whiteColor")); }));
-  } else if (name === "hang" || (name === "up" && shelf.open)) {
+  if (name === "copy") copyOut();
+  else if (name === "hang" || (name === "up" && shelf.open)) {
     shelf.open = name === "hang" && !shelf.open;
     ++turn;
     settle(shelf.open ? OPENS : 0, shelf.open ? opensDamping() : 0);
@@ -672,6 +666,35 @@ function reach(name) {                                        // a tap on one of
     ++turn;
     settle();
   }
+}
+// iOS writes the whole picture anew for the pasteboard, which takes a while and much room with a photo. So that is done beside
+// SpringBoard's main thread, one at a time, and not at all if the picture still is what was copied last.
+let copying = null;
+function copyOut() {
+  const mine = shelf, pb = board();
+  if (copying) return;
+  if (mine.count !== undefined && Number(pb.changeCount()) === mine.count) return ticked();
+  if (!queue) queue = make("NSOperationQueue").init();
+  const op = copying = make("NSInvocationOperation").call("initWithTarget:selector:object:", pb, "setImage:", mine.image), since = Date.now();
+  fade(ui.copySign, 0.35, 0.15, 0);
+  queue.addOperation_(op);
+  const wait = () => after(0.1, () => guarded("copy", () => {
+    if (copying !== op) return;
+    const done = op.isFinished();
+    if (!done && Date.now() - since < 30000) return wait();
+    copying = null;
+    fade(ui.copySign, 1, 0.15, 0);
+    if (!done) return log("NotchCall: the picture could not be copied in time");
+    mine.count = copied = Number(board().changeCount());
+    if (shelf === mine) ticked();
+  }));
+  wait();
+}
+function ticked() {
+  ui.haptic.impactOccurred();
+  ui.copySign.setImage_(glyph("checkmark"));
+  ui.copySign.setTintColor_(GREEN());
+  after(1.3, () => guarded("shelf", () => { ui.copySign.setImage_(glyph("doc.on.doc")); ui.copySign.setTintColor_(color("whiteColor")); }));
 }
 function stretch(how, recognizer, at) {                       // 1 begins, 2 goes on, 3 ends
   if (!shelf || !shelf.open || showing || (drag && drag.up)) return;
@@ -784,7 +807,7 @@ hook("SpringBoard", "screenCapturer:didCaptureScreenshotsOfScreens:", (self, ori
 // iOS may ask whether that is allowed.
 let copied = -1, queue = null;
 function pasted() {
-  if (!on || !pref("shelf") || !pref("paste") || !ui || showing) return;
+  if (!on || !pref("shelf") || !pref("paste") || !ui || showing || copying) return;
   const pb = board(), now = Number(pb.changeCount());
   if (now === copied) return;
   const first = copied === -1;

@@ -1,7 +1,7 @@
 {
   "id": "vn.kingtuat.notchcall",
   "name": "NotchCall",
-  "version": "0.4",
+  "version": "0.5",
   "author": "King Tuất",
   "section": "Status Bar",
   "only": "bar",
