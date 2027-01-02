@@ -18,7 +18,7 @@
 //
 // GPL-3.0. How a window is given the keyboard and how the keyboard's place is known follow PullOver Pro by c1d3r and Jond_ie
 // (https://github.com/Jond-ie/jinsb-repo, GPL-3.0). MilkyWay Reborn itself is part of jinsb by 34306.
-const VERSION = "0.9";
+const VERSION = "0.10";
 const TARGET = "SBFloatingDockController", ACTION = "handlePresentFloatingDockHoverGesture:", NAME = "mwfix.";        // takes our gestures; the object is never set up
 const MENU = "com.milkyway.reborn.openwindow";                // MilkyWay's line in the menu of an app icon
 const BAR = 40;                                               // MilkyWay's title bar is lower than this
@@ -515,6 +515,7 @@ function putAway(r, side, y, speed) {
   const next = [...known.values()].reverse().find(o => o !== r && !o.away);
   if (next) front(next); else lead = null;
   if (keyTop !== null) doze(r, 0.5);                          // put away while typing. Otherwise it goes on as before: it may be playing something
+  clearUp();
 }
 function chip(r) {
   r.chip = make("SBFTouchPassThroughView").initWithFrame_([0, 0, CHIP + 24, CHIP + 24]);
@@ -744,6 +745,7 @@ function typing(id) {                                         // the keyboard is
 }
 function drop(r) {
   release(r);
+  unbin(r);
   if (list && list.r === r) fold();
   if (onStage(r)) clear();
   hush(r, true);
@@ -758,6 +760,7 @@ function close(r, to) {                                       // to: thrown up w
   r.busy = true;
   r.turn++;
   release(r);
+  unbin(r);
   if (!r.away && r.before === null) places.set(r.id, within(r, r.start || r.g));
   if (list && list.r === r) fold();
   if (onStage(r)) clear(r);
@@ -877,6 +880,7 @@ function expand(r) {
   fade(0.2, () => picture.setAlpha_(0), 0.06);
   if (!before) fade(0.25, () => fresh.back.setAlpha_(1));
   tick(0);
+  if (!usual) guarded("windows", () => { usual = new Set(above().map(called)); });              // what lies over the Home Screen anyway
 }
 function shrink(r, to, size) {                                // its card, into its icon
   const picture = face(r), turn = ++r.turn;
@@ -897,6 +901,7 @@ function clear(held) {                                        // the icons go ba
   back.setUserInteractionEnabled_(false);
   fade(0.22, () => back.setAlpha_(0));
   after(0.3, () => guarded("put away", () => back.removeFromSuperview()));
+  clearUp();
   spring(0.46, 0.8, () => order.forEach(o => {
     if (known.get(o.id) !== o || !o.away || o.busy) return;
     o.chip.setTransform_(ONE);
@@ -969,8 +974,13 @@ function homed(r, pan, state) {                               // as one leaves a
   fade(0.2, () => r.tools.setAlpha_(1));
   glide(r, r.before === null ? within(r, g) : g);
 }
+function unbin(r) {                                           // the icon went away under the finger
+  const b = r.bin;
+  r.bin = r.hold = null;
+  if (b) b.view.removeFromSuperview();
+}
 function carried(r, pan, state) {
-  if (!r.away) return;
+  if (!r.away) return unbin(r);
   if (state === 1) { fold(); hush(r, true); if (r.badge.alpha() > 0) badge(r, false); r.hold = r.chip.center(); if (stage) collapse(r); r.bin = null; guarded("bin", () => { r.bin = bin(r); }); pan.call("setTranslation:inView:", [0, 0], r.place); spring(0.3, 0.7, () => r.icon.setTransform_([1.08, 0, 0, 1.08, 0, 0])); }
   if (!r.hold) return;
   const b = r.bin;
@@ -1440,6 +1450,7 @@ function search() {
   if (!w || w.isHidden()) return false;                       // MilkyWay is off, or jinsb has ended and its window went with it
   if (host && key(host) === key(w)) { host = w; return true; }
   release();
+  if (stage) guarded("window", () => stage.back.removeFromSuperview());
   known.clear(); dressed.clear(); owners.clear(); strange.clear();
   list = stage = null;
   host = w;
@@ -1472,6 +1483,7 @@ function look() {
   waiting.forEach(id => guarded("bubble", () => { if (now === id && (whole = whole || covering()).includes(id)) seen(id); else bubble(id); }));
   if (list && (locked || list.front !== now)) fold();
   left = now;
+  if (unsure && !now && (gone || Date.now() - looked > 6000) && alone()) clearUp();              // the chat was left over an app, and now that one is left, too; or the list was open then
   if (gone !== now && lent.has(gone)) [0.8, 2.5].forEach(s => after(s, () => guarded("sleep", () => { if (left !== gone) lull(gone); })));
   if (stage && (sure || stage.now !== now)) {                 // what lies below it has changed: one has gone somewhere else
     asked = Date.now(); stage.now = now; whole = whole || covering();
@@ -1523,7 +1535,11 @@ hook(TARGET, ACTION, (self, orig, recognizer) => {
 hook("_UIKeyboardArbiterClientInputDestination", "_didHandleKeyboardClientChange:shouldConsiderSnapshottingKeyboard:isLocalEvent:", (self, orig, info) => {
   const handled = orig();
   guarded("keyboard", () => { if (info && host) keyboardAt(!!info.keyboardOnScreen() && !info.isFloating(), info.keyboardPosition()); });
-  guarded("sleep", () => { if (on && info && host && lent.size && info.keyboardOnScreen()) typing(String(ask(info, "sourceBundleIdentifier") || "")); });
+  guarded("sleep", () => {
+    if (!on || !info || !host || !lent.size) return;
+    asker = info.keyboardOnScreen() ? String(ask(info, "sourceBundleIdentifier") || "?") : "";
+    if (asker) typing(asker);
+  });
   return handled;
 });
 // The app switcher is told of some that the arbiter does not tell (as PullOver Pro found out).
@@ -1547,6 +1563,92 @@ function kept(edge, recognizer) {                             // true: this swip
   if (side !== BOTTOM) return false;                          // Notification Center, Control Center
   after(0.02, () => guarded("home", () => { if (stage) collapse(); }));
   return true;
+}
+// ---- after a chat ----
+// Once a chat has gone the Home Screen has to get every touch again, the swipe from page to page as well. iOS draws the keyboard
+// in a window of its own over the whole screen, and that one stays when the app it belongs to goes to sleep while it is being
+// typed into. MilkyWay has a second window for a keyboard, too, and forgets it when a window is closed. So a little later this
+// looks at what would take a finger on the Home Screen, clears it away, and writes down what it was.
+let doubt = 0, looked = 0, unsure = false, said = "", asker = "", usual = null;              // asker: whose keyboard is on the screen, as iOS has told
+const alone = () => on && !!host && !locked && !stage && !list && [...known.values()].every(r => r.away && !r.busy && !r.hold);
+function clearUp() {
+  const mine = ++doubt;
+  unsure = true; looked = Date.now();
+  [0.6, 1.7, 4].forEach((s, step) => after(s, () => guarded("free", () => { if (mine === doubt && alone()) freeUp(step); })));
+}
+function freeUp(step) {
+  const found = [], home = !frontApp(), safe = (what, fn) => { try { fn(); } catch (e) { found.push("(" + what + ": " + e + ")"); } };
+  safe("window", () => known.forEach(r => {                   // a chat that is in its icon again
+    const over = [r.card, r.shade, r.tools].filter(v => !v.isHidden());
+    if (!over.length) return;
+    r.turn++;
+    over.forEach(v => v.setHidden_(true));
+    r.chip.setHidden_(false);
+    if (!r.aside) r.chip.setAlpha_(1);
+    found.push("the window of " + r.id);
+  }));
+  safe("touches", () => { for (const at of spots()) for (let n = 0; n < 4; n++) {               // anything else in MilkyWay's window
+    const v = finger(host, at), u = v && layerOf(v);
+    if (!u || strange.has(key(u)) || [...known.values()].some(r => [r.chip, r.note && r.note.view].some(x => x && key(x) === key(u)))) break;
+    u.setUserInteractionEnabled_(false);
+    u.setHidden_(true);
+    found.push(kind(v) + " in " + kind(u));
+  } });
+  safe("keyboard", () => {
+    const there = [LOOK(), H * 0.68].some(under), its = lent.has(asker) && frontApp() !== asker;
+    if (!its && !(home && there && !asker)) return;
+    found.push("the keyboard" + (asker ? " of " + asker : "") + (there ? "" : ", not seen"));
+    if (asker) lull(asker);
+    const way = [["UIKeyboardArbiterManager", "sharedArbiterManager"], ["_UIRemoteKeyboards", "sharedRemoteKeyboards"]].map(([c, one]) => ask(cls(c), one)).find(k => has(k, "forceKeyboardAway"));
+    if (way) { way.forceKeyboardAway(); asker = ""; } else found.push("(it cannot be sent away)");
+  });
+  if (home) safe("handles", () => {                           // an app that SpringBoard still counts among those on the screen
+    const m = app().sceneManager(), set = ask(m, "externalForegroundApplicationSceneHandles");
+    listed(set && ask(set, "allObjects")).forEach(h => {
+      const a = ask(h, "application"), id = a ? String(a.bundleIdentifier()) : "", r = known.get(id);
+      if (!lent.has(id) || (r && (r.view || r.born))) return;
+      for (const name of ["_externalApplicationSceneHandles", "_externalForegroundApplicationSceneHandles"]) { const its = m.call("valueForKey:", name); if (its) its.removeObject_(h); }
+      if (has(m, "_removeReportedForegroundExternalApplicationSceneHandle:")) m.call("_removeReportedForegroundExternalApplicationSceneHandle:", h);
+      found.push("the place of " + id + " among the apps in front");
+    });
+  });
+  if (step) safe("windows", () => above().forEach(w => { if (kind(w).startsWith("MWPassthrough")) { w.setHidden_(true); found.push("MilkyWay's window for a keyboard"); } }));          // (it shows it again when it needs it)
+  if (home && step) safe("pages", () => pages(step === 2).forEach(x => found.push(x)));
+  if (found.length || (home && step === 2)) {
+    let text = found.length ? "was in the way after a chat: " + found.join("; ") : "nothing is in the way after a chat";
+    if (home && step === 2) safe("list", () => { const more = above().map(called).filter(n => usual && !usual.has(n)); if (more.length) text += "; windows that came with it: " + more.join(", "); });
+    if (said !== text) { said = text; log("MilkyWay Fix:", text); }
+  }
+  if (home && step === 2) unsure = false;
+}
+const spots = () => [[W * 0.5, H * 0.3], [W * 0.3, H * 0.5], [W * 0.66, H * 0.7]];
+const finger = (w, at) => w.isHidden() || !(w.alpha() > 0.01) ? null : w.call("hitTest:withEvent:", at, null);
+function layerOf(view) {                                      // what lies directly in MilkyWay's window, and holds that view
+  let u = view, up = u.superview();
+  while (up && key(up) !== key(host) && !kind(up).startsWith("MWPassthroughView")) { u = up; up = u.superview(); }
+  return up ? u : null;
+}
+const called = w => kind(w) + " " + Math.round(Number(w.windowLevel()));
+function above() {                                            // the windows over the Home Screen
+  const all = listed(cls("UIWindow").call("allWindowsIncludingInternalWindows:onlyVisibleWindows:", true, true)).filter(w => { const s = ask(w, "windowScene"); return key(w) !== key(host) && (!s || key(s) === key(scene)); });
+  const home = all.find(w => kind(w).startsWith("SBHomeScreenWindow")), level = home ? Number(home.windowLevel()) : 0;
+  return all.filter(w => Number(w.windowLevel()) > level);
+}
+function pages(act) {                                         // may they be swiped at all?
+  const out = [], seen = v => !!v.window() && !v.isHidden(), all = views("SBFolderView").filter(seen), root = all.filter(v => kind(v).startsWith("SBRootFolderView"));
+  if (all.length > root.length || root.some(v => ask(v, "isEditing"))) return out;              // a folder is open, or the icons are being moved
+  root.forEach(v => {
+    const scroll = ask(v, "scrollView"), pan = scroll && ask(scroll, "panGestureRecognizer");
+    if (ask(v, "isScrollingDisabled")) {
+      const set = v.call("valueForKey:", "_scrollingDisabledReasons"), why = listed(set && ask(set, "allObjects")).map(String);
+      out.push("the pages were held" + (why.length ? " for " + why.join(", ") : ""));
+      if (act && has(v, "_setScrollingDisabled:forReason:")) why.forEach(x => v.call("_setScrollingDisabled:forReason:", false, x));
+    }
+    if (scroll && !scroll.isScrollEnabled()) { out.push("the pages could not scroll"); if (act) scroll.setScrollEnabled_(true); }
+    if (pan && !pan.isEnabled()) { out.push("the swipe was off"); if (act) pan.setEnabled_(true); }
+    for (let u = scroll || v; u; u = u.superview()) if (!u.isUserInteractionEnabled()) { out.push(kind(u) + " took no touches"); if (act) u.setUserInteractionEnabled_(true); }
+  });
+  return out;
 }
 const may = (c, sel, asEdge) => hook(c, sel, (self, orig, recognizer) => { let mine = false; guarded("home", () => { mine = kept(asEdge ? self : null, recognizer); }); return mine ? false : orig(); });
 may("SBGrabberTongue", "gestureRecognizerShouldBegin:", true) || may("SBFluidSwitcherGestureManager", "_shouldBeginBottomEdgePanGesture:", false);
